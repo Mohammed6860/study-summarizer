@@ -45,6 +45,27 @@ function uid(prefix = "id") {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function cleanArabicPdfText(raw = "") {
+  return String(raw)
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670\uFE70-\uFEFF]/g, "")
+    .replace(/[^\u0600-\u06FF0-9A-Za-z\s.,،؛؟!()\-–—:/=+%×÷←→]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getCurrentCanvasImageBase64() {
+  const canvas = $("sourceCanvas");
+  if (!canvas || canvas.width < 20 || canvas.height < 20) return null;
+  try {
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    const base64 = dataUrl.split(",")[1] || null;
+    return base64 ? { mimeType: "image/jpeg", data: base64 } : null;
+  } catch {
+    return null;
+  }
+}
+
 function openDatabase() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -464,7 +485,7 @@ async function deleteLesson() {
 function splitSourceIntoParts() {
   const lesson = getActiveLesson();
   if (!lesson) return;
-  const text = ($("rawSourceTextarea")?.value || "").trim();
+  const text = cleanArabicPdfText(($("rawSourceTextarea")?.value || "").trim());
   if (!text) {
     showToast("أدخل نصاً أولاً لتقسيمه");
     return;
@@ -517,7 +538,7 @@ async function handleSourceFileUpload(e) {
     };
     reader.readAsDataURL(file);
   } else {
-    const text = await file.text();
+    const text = cleanArabicPdfText(await file.text());
     await saveActiveLesson(true, "تحميل ملف نصي");
     lesson.rawText = text;
     if ($("rawSourceTextarea")) $("rawSourceTextarea").value = text;
@@ -531,7 +552,7 @@ async function handleSourceFileUpload(e) {
 async function renderPdfPageLazy(pageNum) {
   if (!state.pdfDoc) return;
   const page = await state.pdfDoc.getPage(pageNum);
-  const viewport = page.getViewport({ scale: 1.4 });
+  const viewport = page.getViewport({ scale: 1.5 });
   const canvas = $("sourceCanvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -541,13 +562,18 @@ async function renderPdfPageLazy(pageNum) {
 
   if ($("currentPageNum")) $("currentPageNum").textContent = pageNum;
   const textContent = await page.getTextContent();
-  const pageText = textContent.items.map((item) => item.str).join(" ").trim();
-  if (pageText) {
+  const rawJoined = textContent.items.map((item) => item.str).join(" ");
+  const cleanedText = cleanArabicPdfText(rawJoined);
+
+  if (cleanedText) {
     const lesson = getActiveLesson();
     if (lesson) {
-      lesson.rawText = `${lesson.rawText ? lesson.rawText + "\n\n" : ""}--- صفحة ${pageNum} ---\n${pageText}`;
-      if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
-      await saveActiveLesson(false);
+      const marker = `--- صفحة ${pageNum} ---`;
+      if (!lesson.rawText.includes(marker)) {
+        lesson.rawText = `${lesson.rawText ? lesson.rawText + "\n\n" : ""}${marker}\n${cleanedText}`;
+        if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
+        await saveActiveLesson(false);
+      }
     }
   }
 }
@@ -558,12 +584,15 @@ async function renderRemainingPagesGradually() {
   for (let p = state.pdfPageNum + 1; p <= state.pdfTotalPages; p++) {
     const page = await state.pdfDoc.getPage(p);
     const textContent = await page.getTextContent();
-    const pageText = textContent.items.map((item) => item.str).join(" ").trim();
+    const cleanedText = cleanArabicPdfText(textContent.items.map((item) => item.str).join(" "));
     const lesson = getActiveLesson();
-    if (lesson && pageText) {
-      lesson.rawText += `\n\n--- صفحة ${p} ---\n${pageText}`;
-      if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
-      await saveActiveLesson(false);
+    if (lesson && cleanedText) {
+      const marker = `--- صفحة ${p} ---`;
+      if (!lesson.rawText.includes(marker)) {
+        lesson.rawText += `\n\n${marker}\n${cleanedText}`;
+        if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
+        await saveActiveLesson(false);
+      }
     }
   }
   showToast("اكتمل استخراج نصوص الصفحات المتبقية");
@@ -680,20 +709,24 @@ function updateCropPreview() {
 async function runStudyAssist(mode) {
   const lesson = getActiveLesson();
   if (!lesson) return;
-  const sourceText = ($("rawSourceTextarea")?.value || "").trim() || lesson.rawText || lesson.title;
-  if (!sourceText.trim()) {
-    showToast("أضف نصاً أو عنوان درس أولاً");
+
+  const rawInput = ($("rawSourceTextarea")?.value || "").trim() || lesson.rawText || lesson.title;
+  const cleanedSource = cleanArabicPdfText(rawInput) || lesson.title;
+  const pageImage = getCurrentCanvasImageBase64();
+
+  if (!cleanedSource.trim() && !pageImage) {
+    showToast("أضف نصاً أو ارفع صفحة كتاب أولاً");
     return;
   }
 
   await saveActiveLesson(true, `توليد ${mode}`);
 
   const promptMap = {
-    all: `لخص النص التالي باللغة العربية في صورة نقاط مركزة وتعريفات واضحة وعلاقات سبب ونتيجة و3 أسئلة اختبار ذاتي:\n${sourceText.slice(0, 6000)}`,
-    definitions: `استخرج أهم التعريفات والمفاهيم من النص التالي بشكل مختصر وواضح:\n${sourceText.slice(0, 5000)}`,
-    points: `لخص أهم النقاط والأفكار الرئيسية من النص التالي في نقاط واضحة:\n${sourceText.slice(0, 5000)}`,
-    relations: `استخرج القوانين أو المقارنات أو روابط السبب والنتيجة من النص التالي بصيغة (السبب ← النتيجة):\n${sourceText.slice(0, 5000)}`,
-    quiz: `أنشئ 3 أسئلة مراجعة ذاتية مع إجاباتها المختصرة من النص التالي:\n${sourceText.slice(0, 5000)}`
+    all: `أنت مساعد مذاكرة ذكي. اقرأ محتوى الصفحة أو النص الدراسي التالي بدقة (وتجاهل أي رموز أو حروف مقلوبة ناتجة عن استخراج PDF)، ثم لخصه باللغة العربية الفصحى الواضحة في:\n1) تعريفات ومفاهيم\n2) نقاط رئيسية منظمة\n3) علاقات (السبب ← النتيجة) أو قوانين\n4) 3 أسئلة اختبار ذاتي مع إجاباتها.\n\nالنص:\n${cleanedSource.slice(0, 6000)}`,
+    definitions: `استخرج أهم التعريفات والمفاهيم من المحتوى الدراسي التالي بلغة عربية سليمة ومرتبة:\n${cleanedSource.slice(0, 5000)}`,
+    points: `لخص أهم النقاط والأفكار الرئيسية من المحتوى الدراسي التالي بلغة عربية واضحة ومنظمة:\n${cleanedSource.slice(0, 5000)}`,
+    relations: `استخرج القوانين أو المقارنات أو علاقات السبب والنتيجة من المحتوى التالي بصيغة (السبب ← النتيجة):\n${cleanedSource.slice(0, 5000)}`,
+    quiz: `أنشئ 3 أسئلة مراجعة ذاتية مع إجاباتها المختصرة والواضحة بناءً على المحتوى التالي:\n${cleanedSource.slice(0, 5000)}`
   };
   const promptText = promptMap[mode] || promptMap.all;
 
@@ -703,26 +736,37 @@ async function runStudyAssist(mode) {
     if (state.settings.provider === "gemini" && state.settings.apiKey) {
       const modelName = state.settings.model || "gemini-2.5-flash";
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+      const parts = [{ text: promptText }];
+      if (pageImage) {
+        parts.push({
+          inlineData: {
+            mimeType: pageImage.mimeType,
+            data: pageImage.data
+          }
+        });
+      }
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }]
-        })
+        body: JSON.stringify({ contents: [{ parts }] })
       });
       const data = await res.json();
       aiReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
     } else {
       const baseUrl = (state.settings.ollamaUrl || "http://localhost:11434").replace(/\/+$/, "");
       const modelName = state.settings.model || "qwen3:8b";
+      const payload = {
+        model: modelName,
+        prompt: promptText,
+        stream: false
+      };
+      if (pageImage) {
+        payload.images = [pageImage.data];
+      }
       const res = await fetch(`${baseUrl}/api/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: modelName,
-          prompt: promptText,
-          stream: false
-        })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       aiReply = data?.response || "";
@@ -732,16 +776,16 @@ async function runStudyAssist(mode) {
       applyAssistResult(lesson, mode, aiReply);
       await saveActiveLesson(false);
       renderStudyLists(lesson.study);
-      showToast(`تم التوليد عبر (${state.settings.model || "qwen3:8b"})`);
+      showToast(`تم التحليل والتوليد عبر (${state.settings.model || "qwen3:8b"})`);
       return;
     }
-  } catch (err) {
-    showToast("تعذر الوصول للخادم المفتوح؛ تم استخدام التوليد المحلي السريع");
+  } catch {
+    showToast("تعذر الاتصال بالخادم؛ تم استخدام التنظيف والتوليد المحلي");
   }
 
-  const sentences = sourceText
+  const sentences = cleanedSource
     .split(/[.!؟\n]+/)
-    .map((s) => s.trim())
+    .map((s) => cleanArabicPdfText(s))
     .filter((s) => s.length > 15);
 
   const samplePoints = sentences.slice(0, 4);
@@ -764,11 +808,15 @@ async function runStudyAssist(mode) {
 
   await saveActiveLesson(false);
   renderStudyLists(lesson.study);
-  showToast("تم تحديث قسم المذاكرة بنجاح");
+  showToast("تم تحديث قسم المذاكرة بنص عربي منظّف");
 }
 
 function applyAssistResult(lesson, mode, aiReply) {
-  const lines = aiReply.split("\n").map((l) => l.replace(/^[-*•\d.)]+\s*/, "").trim()).filter(Boolean);
+  const lines = aiReply
+    .split("\n")
+    .map((l) => cleanArabicPdfText(l.replace(/^[-*•\d.)]+\s*/, "")))
+    .filter(Boolean);
+
   if (mode === "quiz") {
     for (let i = 0; i < Math.min(6, lines.length); i += 2) {
       lesson.study.quiz.push({ q: lines[i], a: lines[i + 1] || "راجع الملخص" });
