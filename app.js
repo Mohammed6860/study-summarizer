@@ -38,7 +38,7 @@ function showToast(message) {
   el.className = "toast";
   el.textContent = message;
   container.appendChild(el);
-  setTimeout(() => el.remove(), 3200);
+  setTimeout(() => el.remove(), 3400);
 }
 
 function uid(prefix = "id") {
@@ -46,16 +46,23 @@ function uid(prefix = "id") {
 }
 
 function cleanArabicPdfText(raw = "") {
-  return String(raw)
+  const normalized = String(raw)
     .normalize("NFKC")
     .replace(/[\u064B-\u065F\u0670\uFE70-\uFEFF]/g, "")
     .replace(/[^\u0600-\u06FF0-9A-Za-z\s.,،؛؟!()\-–—:/=+%×÷←→]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+
+  const words = normalized.split(" ").filter(Boolean);
+  const shortWords = words.filter((w) => w.length <= 2).length;
+  if (words.length >= 6 && shortWords / words.length > 0.55) {
+    return words.reverse().join(" ");
+  }
+  return normalized;
 }
 
-function getCurrentCanvasImageBase64() {
-  const canvas = $("sourceCanvas");
+function getCurrentCanvasImageBase64(canvasId = "sourceCanvas") {
+  const canvas = $(canvasId);
   if (!canvas || canvas.width < 20 || canvas.height < 20) return null;
   try {
     const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
@@ -64,6 +71,47 @@ function getCurrentCanvasImageBase64() {
   } catch {
     return null;
   }
+}
+
+async function callAIModel(promptText, imageObj = null) {
+  if (state.settings.provider === "gemini" && state.settings.apiKey) {
+    const modelName = state.settings.model || "gemini-2.5-flash";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+    const parts = [{ text: promptText }];
+    if (imageObj) {
+      parts.push({
+        inlineData: {
+          mimeType: imageObj.mimeType,
+          data: imageObj.data
+        }
+      });
+    }
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts }] })
+    });
+    const data = await res.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  }
+
+  const baseUrl = (state.settings.ollamaUrl || "http://localhost:11434").replace(/\/+$/, "");
+  const modelName = state.settings.model || "qwen3:8b";
+  const payload = {
+    model: modelName,
+    prompt: promptText,
+    stream: false
+  };
+  if (imageObj) {
+    payload.images = [imageObj.data];
+  }
+  const res = await fetch(`${baseUrl}/api/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  return data?.response || "";
 }
 
 function openDatabase() {
@@ -659,9 +707,26 @@ function setupCropInteractions() {
       const lesson = getActiveLesson();
       if (!lesson) return;
       await saveActiveLesson(true, "إضافة رسمة مقصوصة");
+
+      let caption = $("cropCaptionInput")?.value.trim() || "";
+      if (!caption) {
+        const cropImg = getCurrentCanvasImageBase64("cropPreviewCanvas");
+        if (cropImg) {
+          try {
+            const aiCaption = await callAIModel(
+              "صف هذه الرسمة أو الجدول التعليمي في عبارة عربية قصيرة جداً ومناسبة كعنوان (أقل من 8 كلمات):",
+              cropImg
+            );
+            caption = cleanArabicPdfText(aiCaption).slice(0, 60);
+          } catch {
+            caption = "";
+          }
+        }
+      }
+
       lesson.crops.push({
         id: uid("crop"),
-        caption: $("cropCaptionInput")?.value.trim() || `رسمة من صفحة ${state.pdfPageNum || 1}`,
+        caption: caption || `رسمة من صفحة ${state.pdfPageNum || 1}`,
         dataUrl: state.croppedPreviewDataUrl
       });
       if ($("cropCaptionInput")) $("cropCaptionInput").value = "";
@@ -712,7 +777,7 @@ async function runStudyAssist(mode) {
 
   const rawInput = ($("rawSourceTextarea")?.value || "").trim() || lesson.rawText || lesson.title;
   const cleanedSource = cleanArabicPdfText(rawInput) || lesson.title;
-  const pageImage = getCurrentCanvasImageBase64();
+  const pageImage = getCurrentCanvasImageBase64("sourceCanvas");
 
   if (!cleanedSource.trim() && !pageImage) {
     showToast("أضف نصاً أو ارفع صفحة كتاب أولاً");
@@ -722,57 +787,17 @@ async function runStudyAssist(mode) {
   await saveActiveLesson(true, `توليد ${mode}`);
 
   const promptMap = {
-    all: `أنت مساعد مذاكرة ذكي. اقرأ محتوى الصفحة أو النص الدراسي التالي بدقة (وتجاهل أي رموز أو حروف مقلوبة ناتجة عن استخراج PDF)، ثم لخصه باللغة العربية الفصحى الواضحة في:\n1) تعريفات ومفاهيم\n2) نقاط رئيسية منظمة\n3) علاقات (السبب ← النتيجة) أو قوانين\n4) 3 أسئلة اختبار ذاتي مع إجاباتها.\n\nالنص:\n${cleanedSource.slice(0, 6000)}`,
-    definitions: `استخرج أهم التعريفات والمفاهيم من المحتوى الدراسي التالي بلغة عربية سليمة ومرتبة:\n${cleanedSource.slice(0, 5000)}`,
-    points: `لخص أهم النقاط والأفكار الرئيسية من المحتوى الدراسي التالي بلغة عربية واضحة ومنظمة:\n${cleanedSource.slice(0, 5000)}`,
+    all: `أنت مساعد مذاكرة ذكي للكتب الدراسية العربية. اقرأ محتوى الصفحة أو النص المرفق بدقة (واعتمد على الصورة إذا كان النص العربي مقلوباً أو متقطعاً بسبب PDF)، ثم اكتب بلغة عربية فصحى واضحة:\n- تعريفات ومفاهيم\n- نقاط رئيسية منظمة\n- علاقات (السبب ← النتيجة) أو قوانين\n- 3 أسئلة اختبار ذاتي مع إجاباتها.\n\nالنص المستخرج:\n${cleanedSource.slice(0, 6000)}`,
+    definitions: `استخرج أهم التعريفات والمفاهيم العلمية من المحتوى التالي بلغة عربية سليمة ومرتبة:\n${cleanedSource.slice(0, 5000)}`,
+    points: `لخص أهم النقاط والأفكار الرئيسية من المحتوى التالي في نقاط واضحة ومرتبة:\n${cleanedSource.slice(0, 5000)}`,
     relations: `استخرج القوانين أو المقارنات أو علاقات السبب والنتيجة من المحتوى التالي بصيغة (السبب ← النتيجة):\n${cleanedSource.slice(0, 5000)}`,
     quiz: `أنشئ 3 أسئلة مراجعة ذاتية مع إجاباتها المختصرة والواضحة بناءً على المحتوى التالي:\n${cleanedSource.slice(0, 5000)}`
   };
   const promptText = promptMap[mode] || promptMap.all;
 
   try {
-    let aiReply = "";
-
-    if (state.settings.provider === "gemini" && state.settings.apiKey) {
-      const modelName = state.settings.model || "gemini-2.5-flash";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
-      const parts = [{ text: promptText }];
-      if (pageImage) {
-        parts.push({
-          inlineData: {
-            mimeType: pageImage.mimeType,
-            data: pageImage.data
-          }
-        });
-      }
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ parts }] })
-      });
-      const data = await res.json();
-      aiReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    } else {
-      const baseUrl = (state.settings.ollamaUrl || "http://localhost:11434").replace(/\/+$/, "");
-      const modelName = state.settings.model || "qwen3:8b";
-      const payload = {
-        model: modelName,
-        prompt: promptText,
-        stream: false
-      };
-      if (pageImage) {
-        payload.images = [pageImage.data];
-      }
-      const res = await fetch(`${baseUrl}/api/generate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      aiReply = data?.response || "";
-    }
-
-    if (aiReply) {
+    const aiReply = await callAIModel(promptText, pageImage);
+    if (aiReply && aiReply.trim()) {
       applyAssistResult(lesson, mode, aiReply);
       await saveActiveLesson(false);
       renderStudyLists(lesson.study);
