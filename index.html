@@ -3,107 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مُذاكر — ورقة AI للصور وتصدير PDF</title>
+  <title>مُذاكر — شات مذاكرة بالصور وحفظ الجلسات</title>
   <link rel="stylesheet" href="./style.css" />
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <header class="top-bar">
-    <div class="brand-wrap">
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="toggleHistoryBtn" class="btn ghost-btn" type="button" title="الملفات والمحادثات المحفوظة">☰ المحفوظات</button>
       <strong>مُذاكر</strong>
-      <span id="activeModelBadge" class="model-pill">النموذج: qwen2.5:3b</span>
+      <span id="modelBadge" class="model-chip">النموذج: qwen2.5:3b</span>
     </div>
 
-    <div class="top-actions">
-      <button id="undoBtn" class="btn ghost-btn" type="button" disabled title="تراجع (Ctrl+Z)">↶ تراجع</button>
-      <button id="newSheetBtn" class="btn ghost-btn" type="button">ورقة جديدة</button>
-      <button id="exportPdfBtn" class="btn primary-btn" type="button">تصدير PDF</button>
-      <button id="settingsBtn" class="btn ghost-btn" type="button">⚙ النموذج</button>
+    <div class="topbar-right">
+      <button id="newChatBtn" class="btn ghost-btn" type="button">+ محادثة جديدة</button>
+      <button id="exportCurrentPdfBtn" class="btn primary-btn" type="button">حفظ / تصدير PDF</button>
+      <button id="openSettingsBtn" class="btn ghost-btn" type="button">⚙ النموذج</button>
     </div>
   </header>
 
-  <main class="paper-container">
-    <section class="white-sheet" id="printableSheet">
-      <div class="sheet-header">
+  <div class="chat-layout">
+    <aside id="historySidebar" class="history-sidebar">
+      <div class="history-head">
+        <h2>الملفات والمحادثات الجاهزة</h2>
+        <button id="clearAllChatsBtn" class="btn mini-btn ghost-btn" type="button">مسح الكل</button>
+      </div>
+      <div id="savedChatsList" class="saved-chats-list"></div>
+    </aside>
+
+    <main class="chat-stage">
+      <div class="chat-header-bar">
         <input
           type="text"
-          id="sheetTitleInput"
-          class="sheet-title-input"
-          value="ملخص الدرس من الصور"
-          placeholder="عنوان الورقة أو الدرس..."
+          id="chatTitleInput"
+          class="chat-title-input"
+          value="محادثة درس جديدة"
+          placeholder="عنوان المحادثة أو الملف..."
         />
-        <span id="statusHint" class="muted-hint">جاهز — صوّر أو ارفع صور الدرس واكتب ما تريد</span>
+        <span id="statusText" class="status-text">جاهز — أرفق صور الدرس واكتب سؤالك أو أمرك</span>
       </div>
 
-      <div id="attachedImagesBar" class="attached-images-bar hidden"></div>
+      <section id="messagesStream" class="messages-stream"></section>
 
-      <div id="aiReplyBanner" class="ai-reply-banner hidden"></div>
+      <div class="composer-wrap">
+        <div id="draftImagesPreview" class="draft-images hidden"></div>
+        <div class="composer-card">
+          <label for="chatImageInput" class="btn attach-btn" title="إرفاق صور الدرس">📷 صور</label>
+          <input
+            type="file"
+            id="chatImageInput"
+            accept="image/*"
+            capture="environment"
+            multiple
+            class="hidden"
+          />
 
-      <div class="sheet-sections">
-        <div class="sheet-block">
-          <div class="block-head">
-            <h2>التعريفات والمفاهيم</h2>
-            <button type="button" class="btn mini-btn add-row-btn" data-section="definitions">+ إضافة</button>
-          </div>
-          <div id="definitionsList" class="items-stack"></div>
-        </div>
+          <textarea
+            id="chatInput"
+            rows="2"
+            placeholder="اكتب هنا... مثال: لخّص الدرس من الصور المرفقة، ورتّب التعريفات والنقاط والأسئلة بدون معلومات خارجية"
+          ></textarea>
 
-        <div class="sheet-block">
-          <div class="block-head">
-            <h2>النقاط والأفكار الرئيسية</h2>
-            <button type="button" class="btn mini-btn add-row-btn" data-section="points">+ إضافة</button>
-          </div>
-          <div id="pointsList" class="items-stack"></div>
-        </div>
-
-        <div class="sheet-block">
-          <div class="block-head">
-            <h2>العلاقات والمقارنات والسبب والنتيجة</h2>
-            <button type="button" class="btn mini-btn add-row-btn" data-section="relations">+ إضافة</button>
-          </div>
-          <div id="relationsList" class="items-stack"></div>
-        </div>
-
-        <div class="sheet-block">
-          <div class="block-head">
-            <h2>الاختبار الذاتي</h2>
-            <button type="button" class="btn mini-btn add-row-btn" data-section="quiz">+ سؤال</button>
-          </div>
-          <div id="quizList" class="items-stack"></div>
+          <button id="sendBtn" class="btn send-btn" type="button">إرسال</button>
         </div>
       </div>
-    </section>
-  </main>
+    </main>
+  </div>
 
-  <footer class="composer-dock">
-    <div class="composer-box">
-      <label for="cameraImageInput" class="btn attach-btn" title="تصوير أو رفع صور الدرس">
-        📷 صور الدرس
-      </label>
-      <input
-        type="file"
-        id="cameraImageInput"
-        accept="image/*"
-        capture="environment"
-        multiple
-        class="hidden"
-      />
-
-      <textarea
-        id="promptInput"
-        rows="2"
-        placeholder="كلّم الـ AI... مثال: فك الكلام في الصور ورتّب التعريفات والنقاط والأسئلة من الصور فقط..."
-      ></textarea>
-
-      <button id="sendToAiBtn" class="btn send-btn" type="button">إرسال للـ AI</button>
-    </div>
-  </footer>
-
-  <dialog id="settingsDialog" class="model-dialog">
-    <form method="dialog" class="dialog-card">
+  <dialog id="settingsDialog" class="dialog-box">
+    <form method="dialog" class="dialog-form">
       <h3>تحديد نسخة ونموذج AI</h3>
 
-      <label class="field-label">
+      <label class="form-field">
         المزوّد
         <select id="providerSelect">
           <option value="ollama">Ollama (محلي بدون نت)</option>
@@ -111,28 +82,28 @@
         </select>
       </label>
 
-      <label class="field-label">
-        نسخة / اسم النموذج المحدّد
-        <input type="text" id="modelInput" value="qwen2.5:3b" placeholder="مثال: gemma3:4b أو qwen2.5:3b أو gemini-2.5-flash" />
+      <label class="form-field">
+        اسم / نسخة النموذج
+        <input type="text" id="modelInput" value="qwen2.5:3b" placeholder="مثال: gemma3:4b أو qwen2.5:3b" />
       </label>
 
-      <label class="field-label">
+      <label class="form-field">
         رابط Ollama المحلي
         <input type="text" id="ollamaUrlInput" value="http://localhost:11434" />
       </label>
 
-      <label class="field-label">
-        مفتاح Gemini API (إذا اخترت Gemini)
+      <label class="form-field">
+        مفتاح Gemini API (اختياري)
         <input type="password" id="geminiKeyInput" placeholder="AIza..." />
       </label>
 
-      <div class="dialog-actions">
-        <button id="saveSettingsBtn" class="btn primary-btn" type="button">حفظ النموذج</button>
+      <div class="dialog-btns">
+        <button id="saveSettingsBtn" class="btn primary-btn" type="button">حفظ</button>
         <button id="closeSettingsBtn" class="btn ghost-btn" type="button">إغلاق</button>
       </div>
     </form>
   </dialog>
 
-  <div id="toastBox" class="toast-box"></div>
+  <div id="toastArea" class="toast-area"></div>
 </body>
 </html>
