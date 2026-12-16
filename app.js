@@ -33,6 +33,7 @@ const $ = (id) => document.getElementById(id);
 
 function showToast(message) {
   const container = $("toastContainer");
+  if (!container) return;
   const el = document.createElement("div");
   el.className = "toast";
   el.textContent = message;
@@ -132,10 +133,10 @@ async function loadMetaSettings() {
   if (savedSettings && savedSettings.value) {
     state.settings = { ...state.settings, ...savedSettings.value };
   }
-  $("aiProviderSelect").value = state.settings.provider || "ollama";
-  $("ollamaUrlInput").value = state.settings.ollamaUrl || "http://localhost:11434";
-  $("aiModelInput").value = state.settings.model || "qwen3:8b";
-  $("geminiApiKeyInput").value = state.settings.apiKey || "";
+  if ($("aiProviderSelect")) $("aiProviderSelect").value = state.settings.provider || "ollama";
+  if ($("ollamaUrlInput")) $("ollamaUrlInput").value = state.settings.ollamaUrl || "http://localhost:11434";
+  if ($("aiModelInput")) $("aiModelInput").value = state.settings.model || "qwen3:8b";
+  if ($("geminiApiKeyInput")) $("geminiApiKeyInput").value = state.settings.apiKey || "";
 }
 
 function getActiveLesson() {
@@ -150,12 +151,12 @@ function pushUndoSnapshot(actionLabel = "تعديل") {
     lessonSnapshot: JSON.parse(JSON.stringify(lesson))
   });
   if (state.undoStack.length > 25) state.undoStack.shift();
-  $("undoBtn").disabled = false;
+  if ($("undoBtn")) $("undoBtn").disabled = false;
 }
 
 async function performUndo() {
   const last = state.undoStack.pop();
-  $("undoBtn").disabled = state.undoStack.length === 0;
+  if ($("undoBtn")) $("undoBtn").disabled = state.undoStack.length === 0;
   if (!last) return;
 
   const restored = last.lessonSnapshot;
@@ -176,13 +177,14 @@ async function saveActiveLesson(recordUndo = false, undoLabel = "تعديل") {
 
 function renderSubjects() {
   const list = $("subjectsList");
+  if (!list) return;
   list.innerHTML = "";
   state.subjects.forEach((sub) => {
     const li = document.createElement("li");
     li.className = `subject-item ${sub.id === state.activeSubjectId ? "active" : ""}`;
     li.innerHTML = `
       <span>${escapeHtml(sub.name)}</span>
-      <button class="btn ghost-btn xs-btn del-sub-btn" title="حذف المادة">🗑</button>
+      <button type="button" class="btn ghost-btn xs-btn del-sub-btn" title="حذف المادة">🗑</button>
     `;
     li.addEventListener("click", async (e) => {
       if (e.target.closest(".del-sub-btn")) {
@@ -201,7 +203,9 @@ function renderSubjects() {
   });
 
   const activeSub = state.subjects.find((s) => s.id === state.activeSubjectId);
-  $("currentSubjectBadge").textContent = activeSub ? activeSub.name : "بدون مادة";
+  if ($("currentSubjectBadge")) {
+    $("currentSubjectBadge").textContent = activeSub ? activeSub.name : "بدون مادة";
+  }
 }
 
 function getFilteredSubjectLessons(subjectId) {
@@ -214,6 +218,7 @@ function getFilteredSubjectLessons(subjectId) {
 
 function renderLessonsDropdown() {
   const select = $("lessonSelect");
+  if (!select) return;
   const subLessons = getFilteredSubjectLessons(state.activeSubjectId);
   select.innerHTML = "";
 
@@ -243,19 +248,19 @@ function renderLessonsDropdown() {
 function renderCurrentLesson() {
   const lesson = getActiveLesson();
   if (!lesson) {
-    $("rawSourceTextarea").value = "";
-    $("lessonStatusSelect").value = "remaining";
-    $("definitionsList").innerHTML = "";
-    $("pointsList").innerHTML = "";
-    $("relationsList").innerHTML = "";
-    $("quizList").innerHTML = "";
-    $("partsContainer").innerHTML = "";
-    $("attachedCropsList").innerHTML = "";
+    if ($("rawSourceTextarea")) $("rawSourceTextarea").value = "";
+    if ($("lessonStatusSelect")) $("lessonStatusSelect").value = "remaining";
+    if ($("definitionsList")) $("definitionsList").innerHTML = "";
+    if ($("pointsList")) $("pointsList").innerHTML = "";
+    if ($("relationsList")) $("relationsList").innerHTML = "";
+    if ($("quizList")) $("quizList").innerHTML = "";
+    if ($("partsContainer")) $("partsContainer").innerHTML = "";
+    if ($("attachedCropsList")) $("attachedCropsList").innerHTML = "";
     return;
   }
 
-  $("rawSourceTextarea").value = lesson.rawText || "";
-  $("lessonStatusSelect").value = lesson.status || "remaining";
+  if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText || "";
+  if ($("lessonStatusSelect")) $("lessonStatusSelect").value = lesson.status || "remaining";
   renderParts(lesson.parts || []);
   renderCrops(lesson.crops || []);
   renderStudyLists(lesson.study);
@@ -263,6 +268,7 @@ function renderCurrentLesson() {
 
 function renderParts(parts) {
   const container = $("partsContainer");
+  if (!container) return;
   container.innerHTML = "";
   parts.forEach((part, idx) => {
     const box = document.createElement("div");
@@ -270,10 +276,10 @@ function renderParts(parts) {
     box.innerHTML = `
       <strong>الجزء ${idx + 1}:</strong>
       <p class="muted-text">${escapeHtml(part.slice(0, 180))}${part.length > 180 ? "..." : ""}</p>
-      <button class="btn secondary-btn xs-btn use-part-btn">استخدام هذا الجزء للتلخيص</button>
+      <button type="button" class="btn secondary-btn xs-btn use-part-btn">استخدام هذا الجزء للتلخيص</button>
     `;
     box.querySelector(".use-part-btn").addEventListener("click", () => {
-      $("rawSourceTextarea").value = part;
+      if ($("rawSourceTextarea")) $("rawSourceTextarea").value = part;
       showToast(`تم تحميل الجزء ${idx + 1} في محرر المصدر`);
     });
     container.appendChild(box);
@@ -282,6 +288,7 @@ function renderParts(parts) {
 
 function renderCrops(crops) {
   const gallery = $("attachedCropsList");
+  if (!gallery) return;
   gallery.innerHTML = "";
   crops.forEach((crop, idx) => {
     const card = document.createElement("div");
@@ -289,7 +296,7 @@ function renderCrops(crops) {
     card.innerHTML = `
       <img src="${crop.dataUrl}" alt="${escapeHtml(crop.caption || "رسمة مقصوصة")}" />
       <div>${escapeHtml(crop.caption || `رسمة ${idx + 1}`)}</div>
-      <button class="btn danger-btn xs-btn full-btn mt-1 del-crop-btn">حذف</button>
+      <button type="button" class="btn danger-btn xs-btn full-btn mt-1 del-crop-btn">حذف</button>
     `;
     card.querySelector(".del-crop-btn").addEventListener("click", async () => {
       const lesson = getActiveLesson();
@@ -312,13 +319,14 @@ function renderStudyLists(study) {
 
 function renderSimpleList(containerId, items, fieldKey, placeholder) {
   const container = $(containerId);
+  if (!container) return;
   container.innerHTML = "";
   items.forEach((text, index) => {
     const row = document.createElement("div");
     row.className = "study-item-row";
     row.innerHTML = `
       <textarea rows="2" placeholder="${placeholder}">${escapeHtml(text)}</textarea>
-      <button class="btn ghost-btn xs-btn del-item-btn" title="حذف">✕</button>
+      <button type="button" class="btn ghost-btn xs-btn del-item-btn" title="حذف">✕</button>
     `;
     const ta = row.querySelector("textarea");
     ta.addEventListener("change", async () => {
@@ -342,6 +350,7 @@ function renderSimpleList(containerId, items, fieldKey, placeholder) {
 
 function renderQuizList(containerId, quizItems) {
   const container = $(containerId);
+  if (!container) return;
   container.innerHTML = "";
   quizItems.forEach((item, index) => {
     const row = document.createElement("div");
@@ -349,7 +358,7 @@ function renderQuizList(containerId, quizItems) {
     row.innerHTML = `
       <input type="text" value="${escapeHtml(item.q || "")}" placeholder="السؤال..." />
       <input type="text" value="${escapeHtml(item.a || "")}" placeholder="الإجابة..." />
-      <button class="btn ghost-btn xs-btn del-item-btn" title="حذف">✕</button>
+      <button type="button" class="btn ghost-btn xs-btn del-item-btn" title="حذف">✕</button>
     `;
     const [qInput, aInput] = row.querySelectorAll("input");
     const syncQuiz = async () => {
@@ -455,12 +464,12 @@ async function deleteLesson() {
 function splitSourceIntoParts() {
   const lesson = getActiveLesson();
   if (!lesson) return;
-  const text = $("rawSourceTextarea").value.trim();
+  const text = ($("rawSourceTextarea")?.value || "").trim();
   if (!text) {
     showToast("أدخل نصاً أولاً لتقسيمه");
     return;
   }
-  const size = Math.max(300, Number($("chunkSizeInput").value) || 1600);
+  const size = Math.max(300, Number($("chunkSizeInput")?.value) || 1600);
   const parts = [];
   for (let i = 0; i < text.length; i += size) {
     parts.push(text.slice(i, i + size));
@@ -489,9 +498,9 @@ async function handleSourceFileUpload(e) {
     state.pdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
     state.pdfTotalPages = state.pdfDoc.numPages;
     state.pdfPageNum = 1;
-    $("totalPagesNum").textContent = state.pdfTotalPages;
-    $("pdfPaginationBar").classList.remove("hidden");
-    $("sourceInfoText").textContent = `ملف PDF: ${file.name} (${state.pdfTotalPages} صفحة)`;
+    if ($("totalPagesNum")) $("totalPagesNum").textContent = state.pdfTotalPages;
+    if ($("pdfPaginationBar")) $("pdfPaginationBar").classList.remove("hidden");
+    if ($("sourceInfoText")) $("sourceInfoText").textContent = `ملف PDF: ${file.name} (${state.pdfTotalPages} صفحة)`;
     await renderPdfPageLazy(1);
     switchTab("cropTab");
   } else if (file.type.startsWith("image/")) {
@@ -500,7 +509,7 @@ async function handleSourceFileUpload(e) {
       const img = new Image();
       img.onload = () => {
         state.sourceImage = img;
-        $("sourceInfoText").textContent = `صورة مصدر: ${file.name}`;
+        if ($("sourceInfoText")) $("sourceInfoText").textContent = `صورة مصدر: ${file.name}`;
         drawSourceImageToCanvas(img);
         switchTab("cropTab");
       };
@@ -511,8 +520,8 @@ async function handleSourceFileUpload(e) {
     const text = await file.text();
     await saveActiveLesson(true, "تحميل ملف نصي");
     lesson.rawText = text;
-    $("rawSourceTextarea").value = text;
-    $("sourceInfoText").textContent = `ملف نصي: ${file.name}`;
+    if ($("rawSourceTextarea")) $("rawSourceTextarea").value = text;
+    if ($("sourceInfoText")) $("sourceInfoText").textContent = `ملف نصي: ${file.name}`;
     await saveActiveLesson(false);
     showToast("تم تحميل النص بنجاح");
   }
@@ -524,15 +533,593 @@ async function renderPdfPageLazy(pageNum) {
   const page = await state.pdfDoc.getPage(pageNum);
   const viewport = page.getViewport({ scale: 1.4 });
   const canvas = $("sourceCanvas");
+  if (!canvas) return;
   const ctx = canvas.getContext("2d");
   canvas.width = viewport.width;
   canvas.height = viewport.height;
   await page.render({ canvasContext: ctx, viewport }).promise;
 
-  $("currentPageNum").textContent = pageNum;
+  if ($("currentPageNum")) $("currentPageNum").textContent = pageNum;
   const textContent = await page.getTextContent();
   const pageText = textContent.items.map((item) => item.str).join(" ").trim();
   if (pageText) {
     const lesson = getActiveLesson();
     if (lesson) {
       lesson.rawText = `${lesson.rawText ? lesson.rawText + "\n\n" : ""}--- صفحة ${pageNum} ---\n${pageText}`;
+      if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
+      await saveActiveLesson(false);
+    }
+  }
+}
+
+async function renderRemainingPagesGradually() {
+  if (!state.pdfDoc) return;
+  showToast("جاري التحميل التدريجي لبقية الصفحات...");
+  for (let p = state.pdfPageNum + 1; p <= state.pdfTotalPages; p++) {
+    const page = await state.pdfDoc.getPage(p);
+    const textContent = await page.getTextContent();
+    const pageText = textContent.items.map((item) => item.str).join(" ").trim();
+    const lesson = getActiveLesson();
+    if (lesson && pageText) {
+      lesson.rawText += `\n\n--- صفحة ${p} ---\n${pageText}`;
+      if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
+      await saveActiveLesson(false);
+    }
+  }
+  showToast("اكتمل استخراج نصوص الصفحات المتبقية");
+}
+
+function drawSourceImageToCanvas(img) {
+  const canvas = $("sourceCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const maxW = 900;
+  const scale = img.width > maxW ? maxW / img.width : 1;
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+}
+
+function setupCropInteractions() {
+  const canvas = $("sourceCanvas");
+  if (!canvas) return;
+
+  const getCoords = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / (rect.width || 1);
+    const scaleY = canvas.height / (rect.height || 1);
+    return {
+      x: Math.max(0, Math.min(canvas.width, (e.clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(canvas.height, (e.clientY - rect.top) * scaleY))
+    };
+  };
+
+  canvas.addEventListener("pointerdown", (e) => {
+    state.isDrawingCrop = true;
+    state.cropStart = getCoords(e);
+    state.cropRect = null;
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!state.isDrawingCrop || !state.cropStart) return;
+    const cur = getCoords(e);
+    state.cropRect = {
+      x: Math.min(state.cropStart.x, cur.x),
+      y: Math.min(state.cropStart.y, cur.y),
+      w: Math.abs(cur.x - state.cropStart.x),
+      h: Math.abs(cur.y - state.cropStart.y)
+    };
+    updateCropPreview();
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.isDrawingCrop = false;
+  });
+
+  if ($("cleanBgToggle")) $("cleanBgToggle").addEventListener("change", updateCropPreview);
+  if ($("bgThresholdInput")) {
+    $("bgThresholdInput").addEventListener("input", () => {
+      if ($("bgThresholdVal")) $("bgThresholdVal").textContent = $("bgThresholdInput").value;
+      updateCropPreview();
+    });
+  }
+
+  if ($("attachCropBtn")) {
+    $("attachCropBtn").addEventListener("click", async () => {
+      if (!state.croppedPreviewDataUrl) return;
+      const lesson = getActiveLesson();
+      if (!lesson) return;
+      await saveActiveLesson(true, "إضافة رسمة مقصوصة");
+      lesson.crops.push({
+        id: uid("crop"),
+        caption: $("cropCaptionInput")?.value.trim() || `رسمة من صفحة ${state.pdfPageNum || 1}`,
+        dataUrl: state.croppedPreviewDataUrl
+      });
+      if ($("cropCaptionInput")) $("cropCaptionInput").value = "";
+      await saveActiveLesson(false);
+      renderCrops(lesson.crops);
+      showToast("تمت إضافة الرسمة وربطها بالدرس");
+    });
+  }
+}
+
+function updateCropPreview() {
+  const rect = state.cropRect;
+  if (!rect || rect.w < 8 || rect.h < 8) {
+    if ($("attachCropBtn")) $("attachCropBtn").disabled = true;
+    return;
+  }
+  const srcCanvas = $("sourceCanvas");
+  const prevCanvas = $("cropPreviewCanvas");
+  if (!srcCanvas || !prevCanvas) return;
+  const pCtx = prevCanvas.getContext("2d");
+  const w = Math.max(1, Math.round(rect.w));
+  const h = Math.max(1, Math.round(rect.h));
+  prevCanvas.width = w;
+  prevCanvas.height = h;
+  pCtx.clearRect(0, 0, w, h);
+  pCtx.drawImage(srcCanvas, rect.x, rect.y, w, h, 0, 0, w, h);
+
+  if ($("cleanBgToggle")?.checked) {
+    const threshold = Number($("bgThresholdInput")?.value) || 235;
+    const imgData = pCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      if (r >= threshold && g >= threshold && b >= threshold) {
+        data[i + 3] = 0;
+      }
+    }
+    pCtx.putImageData(imgData, 0, 0);
+  }
+
+  state.croppedPreviewDataUrl = prevCanvas.toDataURL("image/png");
+  if ($("attachCropBtn")) $("attachCropBtn").disabled = false;
+}
+
+async function runStudyAssist(mode) {
+  const lesson = getActiveLesson();
+  if (!lesson) return;
+  const sourceText = ($("rawSourceTextarea")?.value || "").trim() || lesson.rawText || lesson.title;
+  if (!sourceText.trim()) {
+    showToast("أضف نصاً أو عنوان درس أولاً");
+    return;
+  }
+
+  await saveActiveLesson(true, `توليد ${mode}`);
+
+  const promptMap = {
+    all: `لخص النص التالي باللغة العربية في صورة نقاط مركزة وتعريفات واضحة وعلاقات سبب ونتيجة و3 أسئلة اختبار ذاتي:\n${sourceText.slice(0, 6000)}`,
+    definitions: `استخرج أهم التعريفات والمفاهيم من النص التالي بشكل مختصر وواضح:\n${sourceText.slice(0, 5000)}`,
+    points: `لخص أهم النقاط والأفكار الرئيسية من النص التالي في نقاط واضحة:\n${sourceText.slice(0, 5000)}`,
+    relations: `استخرج القوانين أو المقارنات أو روابط السبب والنتيجة من النص التالي بصيغة (السبب ← النتيجة):\n${sourceText.slice(0, 5000)}`,
+    quiz: `أنشئ 3 أسئلة مراجعة ذاتية مع إجاباتها المختصرة من النص التالي:\n${sourceText.slice(0, 5000)}`
+  };
+  const promptText = promptMap[mode] || promptMap.all;
+
+  try {
+    let aiReply = "";
+
+    if (state.settings.provider === "gemini" && state.settings.apiKey) {
+      const modelName = state.settings.model || "gemini-2.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(state.settings.apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }]
+        })
+      });
+      const data = await res.json();
+      aiReply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    } else {
+      const baseUrl = (state.settings.ollamaUrl || "http://localhost:11434").replace(/\/+$/, "");
+      const modelName = state.settings.model || "qwen3:8b";
+      const res = await fetch(`${baseUrl}/api/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: modelName,
+          prompt: promptText,
+          stream: false
+        })
+      });
+      const data = await res.json();
+      aiReply = data?.response || "";
+    }
+
+    if (aiReply) {
+      applyAssistResult(lesson, mode, aiReply);
+      await saveActiveLesson(false);
+      renderStudyLists(lesson.study);
+      showToast(`تم التوليد عبر (${state.settings.model || "qwen3:8b"})`);
+      return;
+    }
+  } catch (err) {
+    showToast("تعذر الوصول للخادم المفتوح؛ تم استخدام التوليد المحلي السريع");
+  }
+
+  const sentences = sourceText
+    .split(/[.!؟\n]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 15);
+
+  const samplePoints = sentences.slice(0, 4);
+  if (mode === "all" || mode === "points") {
+    if (samplePoints.length) lesson.study.points = samplePoints;
+  }
+  if (mode === "all" || mode === "definitions") {
+    if (sentences[0]) lesson.study.definitions.unshift(`مفهوم: ${sentences[0].slice(0, 120)}`);
+  }
+  if (mode === "all" || mode === "relations") {
+    if (sentences[1]) lesson.study.relations.unshift(`ربط الفكرة ← ${sentences[1].slice(0, 120)}`);
+  }
+  if (mode === "all" || mode === "quiz") {
+    const qBase = sentences[0] ? sentences[0].slice(0, 80) : lesson.title;
+    lesson.study.quiz.unshift({
+      q: `اشرح باختصار: ${qBase}؟`,
+      a: sentences[1] ? sentences[1].slice(0, 130) : "راجع النقاط الرئيسية أعلاه."
+    });
+  }
+
+  await saveActiveLesson(false);
+  renderStudyLists(lesson.study);
+  showToast("تم تحديث قسم المذاكرة بنجاح");
+}
+
+function applyAssistResult(lesson, mode, aiReply) {
+  const lines = aiReply.split("\n").map((l) => l.replace(/^[-*•\d.)]+\s*/, "").trim()).filter(Boolean);
+  if (mode === "quiz") {
+    for (let i = 0; i < Math.min(6, lines.length); i += 2) {
+      lesson.study.quiz.push({ q: lines[i], a: lines[i + 1] || "راجع الملخص" });
+    }
+  } else if (mode === "definitions") {
+    lesson.study.definitions = lines.slice(0, 6);
+  } else if (mode === "relations") {
+    lesson.study.relations = lines.slice(0, 6);
+  } else {
+    lesson.study.points = lines.slice(0, 8);
+  }
+}
+
+function runGlobalSearch(query) {
+  const q = query.trim().toLowerCase();
+  const panel = $("searchResultsPanel");
+  const list = $("searchResultsList");
+  if (!panel || !list) return;
+  if (!q) {
+    panel.classList.add("hidden");
+    return;
+  }
+
+  const matches = [];
+  state.lessons.forEach((lesson) => {
+    const subName = state.subjects.find((s) => s.id === lesson.subjectId)?.name || "";
+    const corpus = [
+      lesson.title,
+      subName,
+      lesson.rawText || "",
+      ...(lesson.study?.definitions || []),
+      ...(lesson.study?.points || []),
+      ...(lesson.study?.relations || []),
+      ...(lesson.study?.quiz || []).flatMap((item) => [item.q, item.a]),
+      ...(lesson.crops || []).map((c) => c.caption)
+    ].join(" \n ");
+
+    if (corpus.toLowerCase().includes(q)) {
+      matches.push({ lesson, subName });
+    }
+  });
+
+  if ($("searchCount")) $("searchCount").textContent = matches.length;
+  list.innerHTML = "";
+  matches.slice(0, 20).forEach(({ lesson, subName }) => {
+    const div = document.createElement("div");
+    div.className = "search-result-item";
+    div.innerHTML = `<strong>${escapeHtml(lesson.title)}</strong> <span class="muted-text">(${escapeHtml(subName)})</span>`;
+    div.addEventListener("click", () => {
+      state.activeSubjectId = lesson.subjectId;
+      state.activeLessonId = lesson.id;
+      renderSubjects();
+      renderLessonsDropdown();
+      renderCurrentLesson();
+      panel.classList.add("hidden");
+    });
+    list.appendChild(div);
+  });
+
+  panel.classList.remove("hidden");
+}
+
+function exportLessonMarkdown() {
+  const lesson = getActiveLesson();
+  if (!lesson) return;
+  const subName = state.subjects.find((s) => s.id === lesson.subjectId)?.name || "مادة";
+  const md = [
+    `# ${lesson.title}`,
+    `**المادة:** ${subName}`,
+    "",
+    "## التعريفات والمفاهيم",
+    ...(lesson.study.definitions || []).map((d) => `- ${d}`),
+    "",
+    "## النقاط الرئيسية",
+    ...(lesson.study.points || []).map((p) => `- ${p}`),
+    "",
+    "## القوانين والمقارنات والسبب والنتيجة",
+    ...(lesson.study.relations || []).map((r) => `- ${r}`),
+    "",
+    "## الاختبار الذاتي",
+    ...(lesson.study.quiz || []).map((item, i) => `${i + 1}. **س:** ${item.q}\n   **ج:** ${item.a}`)
+  ].join("\n");
+
+  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+  downloadBlob(blob, `${lesson.title}.md`);
+}
+
+async function exportFullBackup() {
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    subjects: state.subjects,
+    lessons: state.lessons
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+  downloadBlob(blob, `mudhaker-backup-${new Date().toISOString().slice(0, 10)}.json`);
+  showToast("تم تصدير النسخة الاحتياطية");
+}
+
+async function importFullBackup(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!Array.isArray(parsed.subjects) || !Array.isArray(parsed.lessons)) {
+      throw new Error("صيغة غير صالحة");
+    }
+    for (const s of parsed.subjects) {
+      await idbPut("subjects", s);
+    }
+    for (const l of parsed.lessons) {
+      await idbPut("lessons", l);
+    }
+    state.subjects = await idbGetAll("subjects");
+    state.lessons = await idbGetAll("lessons");
+    state.activeSubjectId = state.subjects[0]?.id || null;
+    state.activeLessonId = getFilteredSubjectLessons(state.activeSubjectId)[0]?.id || null;
+    renderSubjects();
+    renderLessonsDropdown();
+    renderCurrentLesson();
+    showToast("تم استيراد النسخة الاحتياطية بنجاح");
+  } catch {
+    showToast("تعذر قراءة ملف النسخة الاحتياطية");
+  }
+  e.target.value = "";
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === tabId));
+}
+
+function updatePomodoroUI() {
+  const mins = String(Math.floor(state.pomodoroSeconds / 60)).padStart(2, "0");
+  const secs = String(state.pomodoroSeconds % 60).padStart(2, "0");
+  if ($("pomodoroTimerDisplay")) $("pomodoroTimerDisplay").textContent = `${mins}:${secs}`;
+  if ($("pomodoroModeLabel")) $("pomodoroModeLabel").textContent = state.pomodoroMode === "focus" ? "تركيز" : "راحة";
+  if ($("pomodoroToggleBtn")) $("pomodoroToggleBtn").textContent = state.pomodoroRunning ? "إيقاف" : "تشغيل";
+}
+
+function togglePomodoro() {
+  if (state.pomodoroRunning) {
+    clearInterval(state.pomodoroInterval);
+    state.pomodoroRunning = false;
+    updatePomodoroUI();
+    return;
+  }
+  state.pomodoroRunning = true;
+  updatePomodoroUI();
+  state.pomodoroInterval = setInterval(() => {
+    state.pomodoroSeconds -= 1;
+    if (state.pomodoroSeconds <= 0) {
+      state.pomodoroMode = state.pomodoroMode === "focus" ? "break" : "focus";
+      state.pomodoroSeconds = state.pomodoroMode === "focus" ? 25 * 60 : 5 * 60;
+      showToast(state.pomodoroMode === "focus" ? "انتهت الراحة — وقت التركيز!" : "أحسنت! خذ راحة 5 دقائق");
+    }
+    updatePomodoroUI();
+  }, 1000);
+}
+
+function escapeHtml(str = "") {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function bindEvents() {
+  if ($("toggleSidebarBtn")) {
+    $("toggleSidebarBtn").addEventListener("click", () => $("sidebar")?.classList.toggle("collapsed"));
+  }
+  if ($("addSubjectBtn")) $("addSubjectBtn").addEventListener("click", addSubject);
+  if ($("addLessonBtn")) $("addLessonBtn").addEventListener("click", addLesson);
+  if ($("renameLessonBtn")) $("renameLessonBtn").addEventListener("click", renameLesson);
+  if ($("deleteLessonBtn")) $("deleteLessonBtn").addEventListener("click", deleteLesson);
+  if ($("undoBtn")) $("undoBtn").addEventListener("click", performUndo);
+
+  if ($("lessonSelect")) {
+    $("lessonSelect").addEventListener("change", (e) => {
+      state.activeLessonId = e.target.value;
+      renderCurrentLesson();
+    });
+  }
+
+  if ($("lessonStatusSelect")) {
+    $("lessonStatusSelect").addEventListener("change", async (e) => {
+      const lesson = getActiveLesson();
+      if (!lesson) return;
+      await saveActiveLesson(true, "تغيير حالة المذاكرة");
+      lesson.status = e.target.value;
+      await saveActiveLesson(false);
+      renderLessonsDropdown();
+    });
+  }
+
+  if ($("onlyRemainingToggle")) {
+    $("onlyRemainingToggle").addEventListener("change", (e) => {
+      state.onlyRemaining = e.target.checked;
+      renderLessonsDropdown();
+      renderCurrentLesson();
+    });
+  }
+
+  if ($("rawSourceTextarea")) {
+    $("rawSourceTextarea").addEventListener("change", async (e) => {
+      const lesson = getActiveLesson();
+      if (!lesson) return;
+      lesson.rawText = e.target.value;
+      await saveActiveLesson(false);
+    });
+  }
+
+  if ($("splitPartsBtn")) $("splitPartsBtn").addEventListener("click", splitSourceIntoParts);
+  if ($("aiSummarizeBtn")) $("aiSummarizeBtn").addEventListener("click", () => runStudyAssist("all"));
+  if ($("sourceFileInput")) $("sourceFileInput").addEventListener("change", handleSourceFileUpload);
+
+  if ($("prevPageBtn")) {
+    $("prevPageBtn").addEventListener("click", () => {
+      if (state.pdfPageNum > 1) {
+        state.pdfPageNum -= 1;
+        renderPdfPageLazy(state.pdfPageNum);
+      }
+    });
+  }
+  if ($("nextPageBtn")) {
+    $("nextPageBtn").addEventListener("click", () => {
+      if (state.pdfPageNum < state.pdfTotalPages) {
+        state.pdfPageNum += 1;
+        renderPdfPageLazy(state.pdfPageNum);
+      }
+    });
+  }
+  if ($("renderAllPagesBtn")) $("renderAllPagesBtn").addEventListener("click", renderRemainingPagesGradually);
+
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+
+  document.querySelectorAll(".add-item-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const lesson = getActiveLesson();
+      if (!lesson) return;
+      const target = btn.dataset.target;
+      await saveActiveLesson(true, "إضافة عنصر مذاكرة");
+      if (target === "quiz") {
+        lesson.study.quiz.push({ q: "", a: "" });
+      } else {
+        lesson.study[target].push("");
+      }
+      await saveActiveLesson(false);
+      renderStudyLists(lesson.study);
+    });
+  });
+
+  document.querySelectorAll("[data-ai-assist]").forEach((btn) => {
+    btn.addEventListener("click", () => runStudyAssist(btn.dataset.aiAssist));
+  });
+
+  if ($("cheatSheetBtn")) {
+    $("cheatSheetBtn").addEventListener("click", () => {
+      document.body.classList.toggle("cheat-sheet-mode");
+      showToast(
+        document.body.classList.contains("cheat-sheet-mode")
+          ? "تم تفعيل وضع ورقة المراجعة المضغوطة (اضغط طباعة الدرس لحفظه PDF)"
+          : "تم الرجوع للوضع الكامل"
+      );
+    });
+  }
+
+  if ($("printCurrentBtn")) $("printCurrentBtn").addEventListener("click", () => window.print());
+  if ($("exportMdBtn")) $("exportMdBtn").addEventListener("click", exportLessonMarkdown);
+  if ($("exportBackupBtn")) $("exportBackupBtn").addEventListener("click", exportFullBackup);
+  if ($("importBackupInput")) $("importBackupInput").addEventListener("change", importFullBackup);
+
+  if ($("globalSearchInput")) {
+    $("globalSearchInput").addEventListener("input", (e) => runGlobalSearch(e.target.value));
+  }
+  if ($("clearSearchBtn")) {
+    $("clearSearchBtn").addEventListener("click", () => {
+      if ($("globalSearchInput")) $("globalSearchInput").value = "";
+      $("searchResultsPanel")?.classList.add("hidden");
+    });
+  }
+  if ($("closeSearchPanelBtn")) {
+    $("closeSearchPanelBtn").addEventListener("click", () => $("searchResultsPanel")?.classList.add("hidden"));
+  }
+
+  if ($("pomodoroToggleBtn")) $("pomodoroToggleBtn").addEventListener("click", togglePomodoro);
+  if ($("pomodoroResetBtn")) {
+    $("pomodoroResetBtn").addEventListener("click", () => {
+      clearInterval(state.pomodoroInterval);
+      state.pomodoroRunning = false;
+      state.pomodoroMode = "focus";
+      state.pomodoroSeconds = 25 * 60;
+      updatePomodoroUI();
+    });
+  }
+
+  if ($("settingsModalBtn")) $("settingsModalBtn").addEventListener("click", () => $("settingsDialog")?.showModal());
+  if ($("closeSettingsBtn")) $("closeSettingsBtn").addEventListener("click", () => $("settingsDialog")?.close());
+  if ($("saveSettingsBtn")) {
+    $("saveSettingsBtn").addEventListener("click", async () => {
+      state.settings.provider = $("aiProviderSelect")?.value || "ollama";
+      state.settings.ollamaUrl = $("ollamaUrlInput")?.value.trim() || "http://localhost:11434";
+      state.settings.model = $("aiModelInput")?.value.trim() || "qwen3:8b";
+      state.settings.apiKey = $("geminiApiKeyInput")?.value.trim() || "";
+      await idbPut("meta", { key: "settings", value: state.settings });
+      $("settingsDialog")?.close();
+      showToast("تم حفظ الإعدادات");
+    });
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      performUndo();
+    }
+  });
+
+  setupCropInteractions();
+}
+
+async function initApp() {
+  state.db = await openDatabase();
+  await seedDefaultDataIfEmpty();
+  await loadMetaSettings();
+
+  state.subjects = await idbGetAll("subjects");
+  state.lessons = await idbGetAll("lessons");
+  state.activeSubjectId = state.subjects[0]?.id || null;
+  state.activeLessonId = getFilteredSubjectLessons(state.activeSubjectId)[0]?.id || null;
+
+  bindEvents();
+  updatePomodoroUI();
+  renderSubjects();
+  renderLessonsDropdown();
+  renderCurrentLesson();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+}
+
+initApp();
