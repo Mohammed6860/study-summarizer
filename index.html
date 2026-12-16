@@ -3,250 +3,234 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f172a" />
-  <meta name="description" content="أداة تلخيص ومذاكرة ذكية وتطبيق PWA لتنظيم المواد والملخصات والرسومات والاختبارات الذاتية" />
   <title>مُذاكر — أداة التلخيص والمذاكرة (PWA)</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="./style.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
-<body class="cheat-mode-off">
+<body>
   <header class="topbar">
-    <div class="brand-group">
-      <button id="toggleSidebarBtn" class="btn icon-btn" title="إظهار أو إخفاء قائمة المواد">☰</button>
+    <div class="topbar-brand">
+      <button id="toggleSidebarBtn" class="btn ghost-btn xs-btn" type="button" title="إظهار أو إخفاء المواد">☰</button>
       <div>
-        <h1 class="app-title">مُذاكر</h1>
-        <p class="app-subtitle">مساحة التلخيص والمذاكرة السريعة</p>
+        <h1>مُذاكر</h1>
+        <p>ورقة مذاكرة منظمة بإدارة AI مقيد ببياناتك</p>
       </div>
     </div>
 
     <div class="search-box">
-      <input id="globalSearchInput" type="search" placeholder="بحث فوري في المواد، الدروس، التعريفات، القوانين، أو تعليقات الصور..." autocomplete="off" />
-      <button id="clearSearchBtn" class="btn ghost-btn" title="مسح البحث">✕</button>
+      <input type="text" id="globalSearchInput" placeholder="ابحث في المواد والدروس والملخصات..." />
+      <button id="clearSearchBtn" class="btn ghost-btn xs-btn" type="button" title="مسح البحث">✕</button>
     </div>
 
     <div class="topbar-actions">
-      <button id="undoBtn" class="btn secondary-btn" title="تراجع عن آخر تعديل أو حذف (Undo)" disabled>↶ تراجع</button>
-      <div class="pomodoro-pill" title="مؤقت التركيز (25 دقيقة مذاكرة / 5 دقائق راحة)">
+      <button id="undoBtn" class="btn secondary-btn xs-btn" type="button" disabled title="تراجع (Ctrl+Z)">↶ تراجع</button>
+
+      <div class="pomodoro-box">
         <span id="pomodoroModeLabel">تركيز</span>
         <strong id="pomodoroTimerDisplay">25:00</strong>
-        <button id="pomodoroToggleBtn" class="btn mini-btn">تشغيل</button>
-        <button id="pomodoroResetBtn" class="btn mini-btn ghost-btn">إعادة</button>
+        <button id="pomodoroToggleBtn" class="btn primary-btn xs-btn" type="button">تشغيل</button>
+        <button id="pomodoroResetBtn" class="btn ghost-btn xs-btn" type="button" title="إعادة ضبط">↺</button>
       </div>
-      <button id="cheatSheetBtn" class="btn accent-btn" title="تصدير ورقة مراجعة مضغوطة للطباعة أو PDF">ورقة مراجعة / طباعة</button>
-      <button id="settingsModalBtn" class="btn secondary-btn" title="إعدادات الذكاء الاصطناعي والنسخ الاحتياطي">الإعدادات</button>
+
+      <button id="settingsModalBtn" class="btn secondary-btn xs-btn" type="button">⚙ الإعدادات</button>
     </div>
   </header>
 
-  <div class="layout">
+  <section id="searchResultsPanel" class="search-results-panel hidden">
+    <div class="search-results-header">
+      <strong>نتائج البحث (<span id="searchCount">0</span>)</strong>
+      <button id="closeSearchPanelBtn" class="btn ghost-btn xs-btn" type="button">إغلاق</button>
+    </div>
+    <div id="searchResultsList"></div>
+  </section>
+
+  <div class="app-shell">
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-header">
         <h2>المواد الدراسية</h2>
-        <button id="addSubjectBtn" class="btn primary-btn sm-btn">+ مادة</button>
+        <button id="addSubjectBtn" class="btn primary-btn xs-btn" type="button">+ مادة</button>
       </div>
       <ul id="subjectsList" class="subjects-list"></ul>
-
-      <div class="sidebar-footer">
-        <button id="exportBackupBtn" class="btn secondary-btn full-btn">تصدير نسخة احتياطية (.json)</button>
-        <label class="btn ghost-btn full-btn file-label">
-          استيراد نسخة احتياطية
-          <input id="importBackupInput" type="file" accept=".json,application/json" hidden />
-        </label>
-      </div>
     </aside>
 
-    <main id="mainContent" class="main-content">
-      <div id="searchResultsPanel" class="search-results-panel hidden">
-        <div class="panel-head">
-          <h3>نتائج البحث الفوري (<span id="searchCount">0</span>)</h3>
-          <button id="closeSearchPanelBtn" class="btn ghost-btn sm-btn">إغلاق</button>
-        </div>
-        <div id="searchResultsList" class="search-results-list"></div>
-      </div>
-
-      <section class="workspace-toolbar">
-        <div class="current-context">
-          <span id="currentSubjectBadge" class="badge">اختر مادة</span>
-          <select id="lessonSelect" class="lesson-select" aria-label="اختيار الدرس"></select>
-          <button id="addLessonBtn" class="btn primary-btn sm-btn">+ درس جديد</button>
-          <button id="renameLessonBtn" class="btn ghost-btn sm-btn">إعادة تسمية</button>
-          <button id="deleteLessonBtn" class="btn danger-btn sm-btn">حذف الدرس</button>
-        </div>
-
-        <div class="filter-controls">
-          <label class="toggle-chip">
-            <input id="onlyRemainingToggle" type="checkbox" />
-            <span>باقي لي فقط</span>
+    <main class="main-content">
+      <section class="lesson-toolbar">
+        <div class="lesson-selectors">
+          <span id="currentSubjectBadge" class="badge">المادة</span>
+          <select id="lessonSelect"></select>
+          <button id="addLessonBtn" class="btn primary-btn xs-btn" type="button">+ درس</button>
+          <button id="renameLessonBtn" class="btn secondary-btn xs-btn" type="button">تسمية</button>
+          <button id="deleteLessonBtn" class="btn danger-btn xs-btn" type="button">حذف</button>
+          <label class="muted-text">
+            <input type="checkbox" id="onlyRemainingToggle" />
+            المتبقي فقط
           </label>
-          <button id="exportMdBtn" class="btn secondary-btn sm-btn">تصدير Markdown</button>
-          <button id="printCurrentBtn" class="btn secondary-btn sm-btn">طباعة الدرس</button>
+        </div>
+
+        <div class="lesson-actions">
+          <button id="cheatSheetBtn" class="btn secondary-btn xs-btn" type="button">ورقة مراجعة</button>
+          <button id="printCurrentBtn" class="btn secondary-btn xs-btn" type="button">طباعة / PDF</button>
+          <button id="exportMdBtn" class="btn secondary-btn xs-btn" type="button">تصدير MD</button>
+          <button id="exportBackupBtn" class="btn secondary-btn xs-btn" type="button">نسخة احتياطية</button>
+          <label class="btn secondary-btn xs-btn" for="importBackupInput">استيراد</label>
+          <input type="file" id="importBackupInput" accept="application/json" class="hidden" />
         </div>
       </section>
 
-      <section class="grid-two-col">
+      <section class="workspace-grid">
         <div class="card source-card">
-          <div class="card-header">
-            <h2>1. المصدر والقص وتنظيف الصور</h2>
-            <div class="card-actions">
-              <label class="btn secondary-btn sm-btn file-label">
-                رفع PDF أو نص/صورة
-                <input id="sourceFileInput" type="file" accept=".pdf,.txt,.md,image/*" hidden />
-              </label>
-            </div>
+          <div class="source-top-controls">
+            <h2>1. المصدر والقص</h2>
+            <label class="btn primary-btn xs-btn" for="sourceFileInput">رفع PDF / صورة / نص</label>
+            <input type="file" id="sourceFileInput" accept=".pdf,.txt,.md,image/*" class="hidden" />
           </div>
 
-          <div class="source-meta">
-            <span id="sourceInfoText" class="muted-text">لم يتم تحميل ملف بعد. يمكنك لصق نص الدرس أو رفع ملف PDF.</span>
-            <div id="pdfPaginationBar" class="pdf-pagination hidden">
-              <button id="prevPageBtn" class="btn ghost-btn sm-btn">السابق</button>
-              <span>صفحة <strong id="currentPageNum">1</strong> من <strong id="totalPagesNum">1</strong></span>
-              <button id="nextPageBtn" class="btn ghost-btn sm-btn">التالي</button>
-              <button id="renderAllPagesBtn" class="btn secondary-btn sm-btn">تحميل تدريجي للبقية</button>
-            </div>
+          <p id="sourceInfoText" class="muted-text">افتح PDF أو صورة للقص، أو الصق/اكتب الكلمات والنصوص التي تريدها.</p>
+
+          <div id="pdfPaginationBar" class="pdf-pagination hidden">
+            <button id="prevPageBtn" class="btn secondary-btn xs-btn" type="button">السابقة</button>
+            <span class="muted-text">صفحة <strong id="currentPageNum">1</strong> / <strong id="totalPagesNum">1</strong></span>
+            <button id="nextPageBtn" class="btn secondary-btn xs-btn" type="button">التالية</button>
+            <button id="renderAllPagesBtn" class="btn secondary-btn xs-btn" type="button">تكبير/تصغير</button>
           </div>
 
-          <div class="source-tabs">
-            <button class="tab-btn active" data-tab="textTab">النص والمصدر</button>
-            <button class="tab-btn" data-tab="cropTab">قص الرسمات وتنظيف الخلفية</button>
+          <div class="tabs-bar">
+            <button type="button" class="tab-btn active" data-tab="textTab">نصوص وملاحظات</button>
+            <button type="button" class="tab-btn" data-tab="cropTab">قص الرسومات</button>
           </div>
 
           <div id="textTab" class="tab-panel active">
-            <textarea id="rawSourceTextarea" rows="10" placeholder="الصق نص الدرس أو الفصل هنا، أو ارفع ملف PDF ليتم استخراج نصوصه وصفحاته..."></textarea>
-            <div class="source-actions-row">
-              <input id="chunkSizeInput" type="number" min="400" max="6000" step="200" value="1600" class="num-input" title="طول الجزء عند التقسيم" />
-              <button id="splitPartsBtn" class="btn secondary-btn sm-btn">تقسيم إلى أجزاء</button>
-              <button id="aiSummarizeBtn" class="btn primary-btn sm-btn">توليد ملخص / أسئلة</button>
+            <textarea id="rawSourceTextarea" rows="8" placeholder="اكتب أو الصق الكلمات والمقتطفات التي اخترتها من الكتاب أو ملاحظاتك..."></textarea>
+            <div class="chunk-controls">
+              <label class="muted-text">حجم الجزء:</label>
+              <input type="number" id="chunkSizeInput" value="1600" min="300" step="100" />
+              <button id="splitPartsBtn" class="btn secondary-btn xs-btn" type="button">تقسيم لأجزاء</button>
             </div>
-            <div id="partsContainer" class="parts-list"></div>
+            <div id="partsContainer"></div>
           </div>
 
           <div id="cropTab" class="tab-panel">
-            <div class="crop-controls">
-              <p class="muted-text">اسحب بالماوس أو بالإصبع فوق الرسمة أو الجدول في اللوحة لتحديده وقصه، ثم عاين تنظيف الخلفية قبل ربطه بالدرس.</p>
-              <div class="crop-options-row">
-                <label class="toggle-chip">
-                  <input id="cleanBgToggle" type="checkbox" />
-                  <span>تنظيف خلفية فاتحة/بيضاء بحذر</span>
-                </label>
-                <label class="range-label">
-                  حساسية التنظيف: <span id="bgThresholdVal">235</span>
-                  <input id="bgThresholdInput" type="range" min="190" max="252" value="235" />
-                </label>
-                <input id="cropCaptionInput" type="text" placeholder="تعليق أو مكان ربط الرسمة..." class="text-input" />
-              </div>
-            </div>
-
-            <div class="canvas-stage-wrapper">
+            <p class="muted-text">اسحب بالفأرة أو اللمس على الصفحة لتحديد رسمة أو جدول وقصّه:</p>
+            <div class="canvas-wrapper">
               <canvas id="sourceCanvas"></canvas>
             </div>
 
-            <div class="crop-preview-box">
-              <div>
-                <strong>معاينة القص قبل الإضافة:</strong>
-                <div class="muted-text">يتم حفظ الصورة المقصوصة وربطها مباشرة بالدرس الحالي.</div>
-              </div>
-              <canvas id="cropPreviewCanvas" width="220" height="130"></canvas>
-              <button id="attachCropBtn" class="btn primary-btn sm-btn" disabled>إضافة للدرس وربطه</button>
+            <h3>معاينة القص</h3>
+            <div class="canvas-wrapper">
+              <canvas id="cropPreviewCanvas"></canvas>
             </div>
 
+            <div class="crop-options">
+              <label class="muted-text">
+                <input type="checkbox" id="cleanBgToggle" />
+                إزالة الخلفية الفاتحة
+              </label>
+              <label class="muted-text">
+                العتبة: <span id="bgThresholdVal">235</span>
+                <input type="range" id="bgThresholdInput" min="180" max="252" value="235" />
+              </label>
+            </div>
+
+            <input type="text" id="cropCaptionInput" placeholder="عنوان مختصر للرسمة (اختياري — يولّده AI من الصورة إن تُرك فارغاً)" />
+            <button id="attachCropBtn" class="btn primary-btn xs-btn" type="button" disabled>إرفاق القص بالدرس</button>
+
+            <h3>الرسومات المرفقة بالدرس</h3>
             <div id="attachedCropsList" class="crops-gallery"></div>
           </div>
         </div>
 
         <div class="card study-card">
-          <div class="card-header">
-            <h2>2. قالب المذاكرة والاختبار الذاتي</h2>
-            <div class="status-group">
-              <label for="lessonStatusSelect">حالة المذاكرة:</label>
-              <select id="lessonStatusSelect" class="status-select">
-                <option value="remaining">باقي لي</option>
-                <option value="in_progress">قيد المراجعة</option>
-                <option value="done">تم إنجازه</option>
-              </select>
+          <h2>2. قالب المذاكرة والاختبار الذاتي</h2>
+
+          <div class="status-row">
+            <label for="lessonStatusSelect" class="muted-text">حالة الدرس:</label>
+            <select id="lessonStatusSelect">
+              <option value="remaining">متبقي</option>
+              <option value="in_progress">قيد المذاكرة</option>
+              <option value="done">مكتمل</option>
+            </select>
+          </div>
+
+          <div class="ai-command-box">
+            <label for="aiCommandInput" class="muted-text">كلم الـ AI (كيف ينسّق القالب من بياناتك فقط؟)</label>
+            <div class="study-item-row">
+              <input
+                type="text"
+                id="aiCommandInput"
+                placeholder="مثال: رتب التعريفات والنقاط والأسئلة من النص أو الصورة المرفقة فقط..."
+              />
+              <button type="button" class="btn primary-btn xs-btn" data-ai-assist="all">
+                تنفيذ الأمر
+              </button>
             </div>
           </div>
 
-          <div class="study-sections-stack">
-            <div class="study-block" data-block-type="definitions">
-              <div class="block-head">
-                <h3>التعريفات والمفاهيم</h3>
-                <div class="block-tools">
-                  <button class="btn ghost-btn xs-btn" data-ai-assist="definitions" title="تحسين أو تبسيط التعريفات">✨ تحسين</button>
-                  <button class="btn secondary-btn xs-btn add-item-btn" data-target="definitions">+ تعريف</button>
-                </div>
-              </div>
-              <div id="definitionsList" class="items-container"></div>
-            </div>
-
-            <div class="study-block" data-block-type="points">
-              <div class="block-head">
-                <h3>النقاط والأفكار الرئيسية</h3>
-                <div class="block-tools">
-                  <button class="btn ghost-btn xs-btn" data-ai-assist="points" title="تلخيص أو تنظيم النقاط">✨ تنظيم</button>
-                  <button class="btn secondary-btn xs-btn add-item-btn" data-target="points">+ نقطة</button>
-                </div>
-              </div>
-              <div id="pointsList" class="items-container"></div>
-            </div>
-
-            <div class="study-block" data-block-type="relations">
-              <div class="block-head">
-                <h3>القوانين، المقارنات، والسبب والنتيجة</h3>
-                <div class="block-tools">
-                  <button class="btn ghost-btn xs-btn" data-ai-assist="relations" title="استخراج القوانين أو ربط السبب بالنتيجة">✨ ربط</button>
-                  <button class="btn secondary-btn xs-btn add-item-btn" data-target="relations">+ بطاقة ربط</button>
-                </div>
-              </div>
-              <div id="relationsList" class="items-container"></div>
-            </div>
-
-            <div class="study-block" data-block-type="quiz">
-              <div class="block-head">
-                <h3>الاختبار الذاتي السريع</h3>
-                <div class="block-tools">
-                  <button class="btn primary-btn xs-btn" data-ai-assist="quiz" title="توليد أسئلة مراجعة ذاتية">⚡ توليد أسئلة</button>
-                  <button class="btn secondary-btn xs-btn add-item-btn" data-target="quiz">+ سؤال</button>
-                </div>
-              </div>
-              <div id="quizList" class="items-container"></div>
+          <div class="study-section-header">
+            <h3>التعريفات والمفاهيم</h3>
+            <div class="study-actions-group">
+              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="definitions">توليد بالـ AI</button>
+              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="definitions">+ إضافة</button>
             </div>
           </div>
+          <div id="definitionsList"></div>
+
+          <div class="study-section-header">
+            <h3>النقاط والأفكار الرئيسية</h3>
+            <div class="study-actions-group">
+              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="points">توليد بالـ AI</button>
+              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="points">+ إضافة</button>
+            </div>
+          </div>
+          <div id="pointsList"></div>
+
+          <div class="study-section-header">
+            <h3>القوانين والمقارنات والسبب والنتيجة</h3>
+            <div class="study-actions-group">
+              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="relations">توليد بالـ AI</button>
+              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="relations">+ إضافة</button>
+            </div>
+          </div>
+          <div id="relationsList"></div>
+
+          <div class="study-section-header">
+            <h3>الاختبار الذاتي السريع</h3>
+            <div class="study-actions-group">
+              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="quiz">توليد أسئلة بالـ AI</button>
+              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="quiz">+ سؤال</button>
+            </div>
+          </div>
+          <div id="quizList"></div>
         </div>
       </section>
     </main>
   </div>
 
-  <dialog id="settingsDialog" class="modal-dialog">
-    <form method="dialog" class="modal-box">
-      <div class="modal-head">
-        <h3>الإعدادات والذكاء الاصطناعي</h3>
-        <button id="closeSettingsBtn" class="btn ghost-btn sm-btn" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="muted-text">يعتمد التطبيق افتراضياً على نموذج مفتوح المصدر متوازن (qwen3:8b) عبر Ollama، مع إمكانية استخدام Gemini API أو المولد المحلي الفوري دون إنترنت.</p>
-        <label class="field-group">
-          <span>مزود الذكاء الاصطناعي</span>
-          <select id="aiProviderSelect" class="text-input">
-            <option value="ollama">مفتوح المصدر محلي (Ollama)</option>
-            <option value="gemini">Gemini API (اختياري)</option>
-          </select>
-        </label>
-        <label class="field-group">
-          <span>رابط خادم النموذج المفتوح (Ollama)</span>
-          <input id="ollamaUrlInput" type="text" value="http://localhost:11434" class="text-input" />
-        </label>
-        <label class="field-group">
-          <span>اسم النموذج المفتوح المصدر</span>
-          <input id="aiModelInput" type="text" value="qwen3:8b" class="text-input" />
-        </label>
-        <label class="field-group">
-          <span>مفتاح Gemini API (فقط عند اختيار Gemini)</span>
-          <input id="geminiApiKeyInput" type="password" placeholder="AIza..." class="text-input" />
-        </label>
-      </div>
-      <div class="modal-foot">
-        <button id="saveSettingsBtn" class="btn primary-btn sm-btn" type="button">حفظ الإعدادات</button>
+  <dialog id="settingsDialog">
+    <form method="dialog" class="card">
+      <h3>إعدادات الذكاء الاصطناعي</h3>
+      <label class="muted-text">
+        المزوّد
+        <select id="aiProviderSelect">
+          <option value="ollama">Ollama (محلي / مفتوح المصدر)</option>
+          <option value="gemini">Gemini API</option>
+        </select>
+      </label>
+      <label class="muted-text">
+        رابط خادم Ollama
+        <input type="text" id="ollamaUrlInput" value="http://localhost:11434" />
+      </label>
+      <label class="muted-text">
+        اسم النموذج
+        <input type="text" id="aiModelInput" value="qwen3:8b" />
+      </label>
+      <label class="muted-text">
+        مفتاح Gemini API (عند اختيار Gemini)
+        <input type="password" id="geminiApiKeyInput" placeholder="AIza..." />
+      </label>
+      <div class="study-item-row">
+        <button id="saveSettingsBtn" class="btn primary-btn xs-btn" type="button">حفظ الإعدادات</button>
+        <button id="closeSettingsBtn" class="btn secondary-btn xs-btn" type="button">إغلاق</button>
       </div>
     </form>
   </dialog>
