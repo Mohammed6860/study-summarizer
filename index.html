@@ -3,238 +3,136 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مُذاكر — أداة التلخيص والمذاكرة (PWA)</title>
+  <title>مُذاكر — ورقة AI للصور وتصدير PDF</title>
   <link rel="stylesheet" href="./style.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-brand">
-      <button id="toggleSidebarBtn" class="btn ghost-btn xs-btn" type="button" title="إظهار أو إخفاء المواد">☰</button>
-      <div>
-        <h1>مُذاكر</h1>
-        <p>ورقة مذاكرة منظمة بإدارة AI مقيد ببياناتك</p>
-      </div>
+  <header class="top-bar">
+    <div class="brand-wrap">
+      <strong>مُذاكر</strong>
+      <span id="activeModelBadge" class="model-pill">النموذج: qwen2.5:3b</span>
     </div>
 
-    <div class="search-box">
-      <input type="text" id="globalSearchInput" placeholder="ابحث في المواد والدروس والملخصات..." />
-      <button id="clearSearchBtn" class="btn ghost-btn xs-btn" type="button" title="مسح البحث">✕</button>
-    </div>
-
-    <div class="topbar-actions">
-      <button id="undoBtn" class="btn secondary-btn xs-btn" type="button" disabled title="تراجع (Ctrl+Z)">↶ تراجع</button>
-
-      <div class="pomodoro-box">
-        <span id="pomodoroModeLabel">تركيز</span>
-        <strong id="pomodoroTimerDisplay">25:00</strong>
-        <button id="pomodoroToggleBtn" class="btn primary-btn xs-btn" type="button">تشغيل</button>
-        <button id="pomodoroResetBtn" class="btn ghost-btn xs-btn" type="button" title="إعادة ضبط">↺</button>
-      </div>
-
-      <button id="settingsModalBtn" class="btn secondary-btn xs-btn" type="button">⚙ الإعدادات</button>
+    <div class="top-actions">
+      <button id="undoBtn" class="btn ghost-btn" type="button" disabled title="تراجع (Ctrl+Z)">↶ تراجع</button>
+      <button id="newSheetBtn" class="btn ghost-btn" type="button">ورقة جديدة</button>
+      <button id="exportPdfBtn" class="btn primary-btn" type="button">تصدير PDF</button>
+      <button id="settingsBtn" class="btn ghost-btn" type="button">⚙ النموذج</button>
     </div>
   </header>
 
-  <section id="searchResultsPanel" class="search-results-panel hidden">
-    <div class="search-results-header">
-      <strong>نتائج البحث (<span id="searchCount">0</span>)</strong>
-      <button id="closeSearchPanelBtn" class="btn ghost-btn xs-btn" type="button">إغلاق</button>
-    </div>
-    <div id="searchResultsList"></div>
-  </section>
-
-  <div class="app-shell">
-    <aside id="sidebar" class="sidebar">
-      <div class="sidebar-header">
-        <h2>المواد الدراسية</h2>
-        <button id="addSubjectBtn" class="btn primary-btn xs-btn" type="button">+ مادة</button>
+  <main class="paper-container">
+    <section class="white-sheet" id="printableSheet">
+      <div class="sheet-header">
+        <input
+          type="text"
+          id="sheetTitleInput"
+          class="sheet-title-input"
+          value="ملخص الدرس من الصور"
+          placeholder="عنوان الورقة أو الدرس..."
+        />
+        <span id="statusHint" class="muted-hint">جاهز — صوّر أو ارفع صور الدرس واكتب ما تريد</span>
       </div>
-      <ul id="subjectsList" class="subjects-list"></ul>
-    </aside>
 
-    <main class="main-content">
-      <section class="lesson-toolbar">
-        <div class="lesson-selectors">
-          <span id="currentSubjectBadge" class="badge">المادة</span>
-          <select id="lessonSelect"></select>
-          <button id="addLessonBtn" class="btn primary-btn xs-btn" type="button">+ درس</button>
-          <button id="renameLessonBtn" class="btn secondary-btn xs-btn" type="button">تسمية</button>
-          <button id="deleteLessonBtn" class="btn danger-btn xs-btn" type="button">حذف</button>
-          <label class="muted-text">
-            <input type="checkbox" id="onlyRemainingToggle" />
-            المتبقي فقط
-          </label>
+      <div id="attachedImagesBar" class="attached-images-bar hidden"></div>
+
+      <div id="aiReplyBanner" class="ai-reply-banner hidden"></div>
+
+      <div class="sheet-sections">
+        <div class="sheet-block">
+          <div class="block-head">
+            <h2>التعريفات والمفاهيم</h2>
+            <button type="button" class="btn mini-btn add-row-btn" data-section="definitions">+ إضافة</button>
+          </div>
+          <div id="definitionsList" class="items-stack"></div>
         </div>
 
-        <div class="lesson-actions">
-          <button id="cheatSheetBtn" class="btn secondary-btn xs-btn" type="button">ورقة مراجعة</button>
-          <button id="printCurrentBtn" class="btn secondary-btn xs-btn" type="button">طباعة / PDF</button>
-          <button id="exportMdBtn" class="btn secondary-btn xs-btn" type="button">تصدير MD</button>
-          <button id="exportBackupBtn" class="btn secondary-btn xs-btn" type="button">نسخة احتياطية</button>
-          <label class="btn secondary-btn xs-btn" for="importBackupInput">استيراد</label>
-          <input type="file" id="importBackupInput" accept="application/json" class="hidden" />
-        </div>
-      </section>
-
-      <section class="workspace-grid">
-        <div class="card source-card">
-          <div class="source-top-controls">
-            <h2>1. المصدر والقص</h2>
-            <label class="btn primary-btn xs-btn" for="sourceFileInput">رفع PDF / صورة / نص</label>
-            <input type="file" id="sourceFileInput" accept=".pdf,.txt,.md,image/*" class="hidden" />
+        <div class="sheet-block">
+          <div class="block-head">
+            <h2>النقاط والأفكار الرئيسية</h2>
+            <button type="button" class="btn mini-btn add-row-btn" data-section="points">+ إضافة</button>
           </div>
-
-          <p id="sourceInfoText" class="muted-text">افتح PDF أو صورة للقص، أو الصق/اكتب الكلمات والنصوص التي تريدها.</p>
-
-          <div id="pdfPaginationBar" class="pdf-pagination hidden">
-            <button id="prevPageBtn" class="btn secondary-btn xs-btn" type="button">السابقة</button>
-            <span class="muted-text">صفحة <strong id="currentPageNum">1</strong> / <strong id="totalPagesNum">1</strong></span>
-            <button id="nextPageBtn" class="btn secondary-btn xs-btn" type="button">التالية</button>
-            <button id="renderAllPagesBtn" class="btn secondary-btn xs-btn" type="button">تكبير/تصغير</button>
-          </div>
-
-          <div class="tabs-bar">
-            <button type="button" class="tab-btn active" data-tab="textTab">نصوص وملاحظات</button>
-            <button type="button" class="tab-btn" data-tab="cropTab">قص الرسومات</button>
-          </div>
-
-          <div id="textTab" class="tab-panel active">
-            <textarea id="rawSourceTextarea" rows="8" placeholder="اكتب أو الصق الكلمات والمقتطفات التي اخترتها من الكتاب أو ملاحظاتك..."></textarea>
-            <div class="chunk-controls">
-              <label class="muted-text">حجم الجزء:</label>
-              <input type="number" id="chunkSizeInput" value="1600" min="300" step="100" />
-              <button id="splitPartsBtn" class="btn secondary-btn xs-btn" type="button">تقسيم لأجزاء</button>
-            </div>
-            <div id="partsContainer"></div>
-          </div>
-
-          <div id="cropTab" class="tab-panel">
-            <p class="muted-text">اسحب بالفأرة أو اللمس على الصفحة لتحديد رسمة أو جدول وقصّه:</p>
-            <div class="canvas-wrapper">
-              <canvas id="sourceCanvas"></canvas>
-            </div>
-
-            <h3>معاينة القص</h3>
-            <div class="canvas-wrapper">
-              <canvas id="cropPreviewCanvas"></canvas>
-            </div>
-
-            <div class="crop-options">
-              <label class="muted-text">
-                <input type="checkbox" id="cleanBgToggle" />
-                إزالة الخلفية الفاتحة
-              </label>
-              <label class="muted-text">
-                العتبة: <span id="bgThresholdVal">235</span>
-                <input type="range" id="bgThresholdInput" min="180" max="252" value="235" />
-              </label>
-            </div>
-
-            <input type="text" id="cropCaptionInput" placeholder="عنوان مختصر للرسمة (اختياري — يولّده AI من الصورة إن تُرك فارغاً)" />
-            <button id="attachCropBtn" class="btn primary-btn xs-btn" type="button" disabled>إرفاق القص بالدرس</button>
-
-            <h3>الرسومات المرفقة بالدرس</h3>
-            <div id="attachedCropsList" class="crops-gallery"></div>
-          </div>
+          <div id="pointsList" class="items-stack"></div>
         </div>
 
-        <div class="card study-card">
-          <h2>2. قالب المذاكرة والاختبار الذاتي</h2>
-
-          <div class="status-row">
-            <label for="lessonStatusSelect" class="muted-text">حالة الدرس:</label>
-            <select id="lessonStatusSelect">
-              <option value="remaining">متبقي</option>
-              <option value="in_progress">قيد المذاكرة</option>
-              <option value="done">مكتمل</option>
-            </select>
+        <div class="sheet-block">
+          <div class="block-head">
+            <h2>العلاقات والمقارنات والسبب والنتيجة</h2>
+            <button type="button" class="btn mini-btn add-row-btn" data-section="relations">+ إضافة</button>
           </div>
-
-          <div class="ai-command-box">
-            <label for="aiCommandInput" class="muted-text">كلم الـ AI (كيف ينسّق القالب من بياناتك فقط؟)</label>
-            <div class="study-item-row">
-              <input
-                type="text"
-                id="aiCommandInput"
-                placeholder="مثال: رتب التعريفات والنقاط والأسئلة من النص أو الصورة المرفقة فقط..."
-              />
-              <button type="button" class="btn primary-btn xs-btn" data-ai-assist="all">
-                تنفيذ الأمر
-              </button>
-            </div>
-          </div>
-
-          <div class="study-section-header">
-            <h3>التعريفات والمفاهيم</h3>
-            <div class="study-actions-group">
-              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="definitions">توليد بالـ AI</button>
-              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="definitions">+ إضافة</button>
-            </div>
-          </div>
-          <div id="definitionsList"></div>
-
-          <div class="study-section-header">
-            <h3>النقاط والأفكار الرئيسية</h3>
-            <div class="study-actions-group">
-              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="points">توليد بالـ AI</button>
-              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="points">+ إضافة</button>
-            </div>
-          </div>
-          <div id="pointsList"></div>
-
-          <div class="study-section-header">
-            <h3>القوانين والمقارنات والسبب والنتيجة</h3>
-            <div class="study-actions-group">
-              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="relations">توليد بالـ AI</button>
-              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="relations">+ إضافة</button>
-            </div>
-          </div>
-          <div id="relationsList"></div>
-
-          <div class="study-section-header">
-            <h3>الاختبار الذاتي السريع</h3>
-            <div class="study-actions-group">
-              <button type="button" class="btn secondary-btn xs-btn" data-ai-assist="quiz">توليد أسئلة بالـ AI</button>
-              <button type="button" class="btn primary-btn xs-btn add-item-btn" data-target="quiz">+ سؤال</button>
-            </div>
-          </div>
-          <div id="quizList"></div>
+          <div id="relationsList" class="items-stack"></div>
         </div>
-      </section>
-    </main>
-  </div>
 
-  <dialog id="settingsDialog">
-    <form method="dialog" class="card">
-      <h3>إعدادات الذكاء الاصطناعي</h3>
-      <label class="muted-text">
+        <div class="sheet-block">
+          <div class="block-head">
+            <h2>الاختبار الذاتي</h2>
+            <button type="button" class="btn mini-btn add-row-btn" data-section="quiz">+ سؤال</button>
+          </div>
+          <div id="quizList" class="items-stack"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="composer-dock">
+    <div class="composer-box">
+      <label for="cameraImageInput" class="btn attach-btn" title="تصوير أو رفع صور الدرس">
+        📷 صور الدرس
+      </label>
+      <input
+        type="file"
+        id="cameraImageInput"
+        accept="image/*"
+        capture="environment"
+        multiple
+        class="hidden"
+      />
+
+      <textarea
+        id="promptInput"
+        rows="2"
+        placeholder="كلّم الـ AI... مثال: فك الكلام في الصور ورتّب التعريفات والنقاط والأسئلة من الصور فقط..."
+      ></textarea>
+
+      <button id="sendToAiBtn" class="btn send-btn" type="button">إرسال للـ AI</button>
+    </div>
+  </footer>
+
+  <dialog id="settingsDialog" class="model-dialog">
+    <form method="dialog" class="dialog-card">
+      <h3>تحديد نسخة ونموذج AI</h3>
+
+      <label class="field-label">
         المزوّد
-        <select id="aiProviderSelect">
-          <option value="ollama">Ollama (محلي / مفتوح المصدر)</option>
+        <select id="providerSelect">
+          <option value="ollama">Ollama (محلي بدون نت)</option>
           <option value="gemini">Gemini API</option>
         </select>
       </label>
-      <label class="muted-text">
-        رابط خادم Ollama
+
+      <label class="field-label">
+        نسخة / اسم النموذج المحدّد
+        <input type="text" id="modelInput" value="qwen2.5:3b" placeholder="مثال: gemma3:4b أو qwen2.5:3b أو gemini-2.5-flash" />
+      </label>
+
+      <label class="field-label">
+        رابط Ollama المحلي
         <input type="text" id="ollamaUrlInput" value="http://localhost:11434" />
       </label>
-      <label class="muted-text">
-        اسم النموذج
-        <input type="text" id="aiModelInput" value="qwen3:8b" />
+
+      <label class="field-label">
+        مفتاح Gemini API (إذا اخترت Gemini)
+        <input type="password" id="geminiKeyInput" placeholder="AIza..." />
       </label>
-      <label class="muted-text">
-        مفتاح Gemini API (عند اختيار Gemini)
-        <input type="password" id="geminiApiKeyInput" placeholder="AIza..." />
-      </label>
-      <div class="study-item-row">
-        <button id="saveSettingsBtn" class="btn primary-btn xs-btn" type="button">حفظ الإعدادات</button>
-        <button id="closeSettingsBtn" class="btn secondary-btn xs-btn" type="button">إغلاق</button>
+
+      <div class="dialog-actions">
+        <button id="saveSettingsBtn" class="btn primary-btn" type="button">حفظ النموذج</button>
+        <button id="closeSettingsBtn" class="btn ghost-btn" type="button">إغلاق</button>
       </div>
     </form>
   </dialog>
 
-  <div id="toastContainer" class="toast-container"></div>
+  <div id="toastBox" class="toast-box"></div>
 </body>
 </html>
