@@ -72,8 +72,7 @@ function loadInitialState() {
   } catch {}
 
   if (!state.chats.length) {
-    const starter = createNewChat("محادثة درس جديدة");
-    state.chats.push(starter);
+    state.chats.push(createNewChat("محادثة درس جديدة"));
   }
   state.activeChatId = state.chats[0].id;
   syncConfigUI();
@@ -84,7 +83,7 @@ function syncConfigUI() {
   if ($("modelInput")) $("modelInput").value = state.aiConfig.model || "qwen2.5:3b";
   if ($("ollamaUrlInput")) $("ollamaUrlInput").value = state.aiConfig.ollamaUrl || "http://localhost:11434";
   if ($("geminiKeyInput")) $("geminiKeyInput").value = state.aiConfig.geminiKey || "";
-  if ($("modelBadge")) $("modelBadge").textContent = `النموذج: ${state.aiConfig.model || "qwen2.5:3b"}`;
+  if ($("modelBadge")) $("modelBadge").textContent = state.aiConfig.model || "qwen2.5:3b";
 }
 
 function renderSavedChatsSidebar() {
@@ -102,7 +101,7 @@ function renderSavedChatsSidebar() {
     card.innerHTML = `
       <div class="saved-chat-top">
         <span class="saved-chat-title">${escapeHtml(chat.title || "محادثة")}</span>
-        <button type="button" class="btn mini-btn ghost-btn del-chat-btn" title="حذف المحادثة">✕</button>
+        <button type="button" class="mini-btn del-chat-btn" title="حذف">✕</button>
       </div>
       <span class="saved-chat-meta">${chat.messages.length} رسالة • ${dateLabel}</span>
     `;
@@ -121,13 +120,8 @@ function renderSavedChatsSidebar() {
 
 function deleteChatSession(chatId) {
   state.chats = state.chats.filter((c) => c.id !== chatId);
-  if (!state.chats.length) {
-    const fresh = createNewChat("محادثة درس جديدة");
-    state.chats.push(fresh);
-  }
-  if (state.activeChatId === chatId) {
-    state.activeChatId = state.chats[0].id;
-  }
+  if (!state.chats.length) state.chats.push(createNewChat("محادثة درس جديدة"));
+  if (state.activeChatId === chatId) state.activeChatId = state.chats[0].id;
   persistAll();
   renderAll();
   showToast("تم حذف المحادثة");
@@ -171,9 +165,9 @@ function renderMessagesStream() {
     emptyNote.className = "msg-assistant";
     emptyNote.innerHTML = `
       <div class="assistant-head">
-        <span class="assistant-tag">جاهز للعمل من بياناتك فقط</span>
+        <span class="assistant-tag">جاهز — من بياناتك وصورك فقط</span>
       </div>
-      <p class="status-text">أرفق صورة أو أكثر للدرس عبر زر <strong>📷 صور</strong> واكتب طلبك في الأسفل ليقوم النموذج المحدّد بتنظيم الملخص وحفظه في المحادثة.</p>
+      <div class="status-pill">أرفق صور الدرس عبر 📷 واكتب سؤالك أو أمرك ليقوم النموذج بتنظيمها وحفظها.</div>
     `;
     stream.appendChild(emptyNote);
     return;
@@ -251,14 +245,14 @@ function renderMessagesStream() {
       card.innerHTML = `
         <div class="assistant-head">
           <span class="assistant-tag">${escapeHtml(msg.modelLabel || state.aiConfig.model)}</span>
-          <button type="button" class="btn mini-btn ghost-btn copy-msg-btn">نسخ النص</button>
+          <button type="button" class="mini-btn copy-msg-btn">نسخ</button>
         </div>
         ${sectionsHtml.length ? sectionsHtml.join("") : `<div>${escapeHtml(msg.plainText || "")}</div>`}
       `;
 
       card.querySelector(".copy-msg-btn")?.addEventListener("click", () => {
         const textToCopy = msg.plainText || JSON.stringify(msg.structured || {}, null, 2);
-        navigator.clipboard?.writeText(textToCopy).then(() => showToast("تم نسخ الرد"));
+        navigator.clipboard?.writeText(textToCopy).then(() => showToast("تم النسخ"));
       });
 
       stream.appendChild(card);
@@ -401,7 +395,7 @@ async function handleSendMessage() {
   state.draftImages = [];
   if ($("chatInput")) $("chatInput").value = "";
   if ($("sendBtn")) $("sendBtn").disabled = true;
-  if ($("statusText")) $("statusText").textContent = "جاري المعالجة بواسطة النموذج...";
+  if ($("statusText")) $("statusText").textContent = "جاري المعالجة...";
 
   persistAll();
   renderAll();
@@ -430,7 +424,7 @@ async function handleSendMessage() {
 
       chat.messages.push({
         role: "assistant",
-        modelLabel: `النموذج: ${state.aiConfig.model}`,
+        modelLabel: state.aiConfig.model,
         structured,
         plainText: JSON.stringify(structured, null, 2)
       });
@@ -438,23 +432,23 @@ async function handleSendMessage() {
       const cleanedReply = cleanText(rawReply);
       chat.messages.push({
         role: "assistant",
-        modelLabel: `النموذج: ${state.aiConfig.model}`,
+        modelLabel: state.aiConfig.model,
         plainText: cleanedReply || "لم يرد النموذج بمحتوى نصي."
       });
     }
-    showToast("تم حفظ الرد في المحادثة");
+    showToast("تم حفظ الرد");
   } catch {
     chat.messages.push({
       role: "assistant",
-      modelLabel: `النموذج: ${state.aiConfig.model}`,
-      plainText: "تعذر الوصول للنموذج المحدّد. تأكد من إعدادات النموذج وتشغيله، بينما تم حفظ رسالتك وصورك في المحادثة."
+      modelLabel: state.aiConfig.model,
+      plainText: "تعذر الوصول للنموذج المحدّد. تأكد من تشغيل النموذج وإعداداته."
     });
     showToast("تعذر الوصول للنموذج");
   } finally {
     chat.updatedAt = Date.now();
     persistAll();
     if ($("sendBtn")) $("sendBtn").disabled = false;
-    if ($("statusText")) $("statusText").textContent = "جاهز — أرفق صور الدرس واكتب سؤالك أو أمرك";
+    if ($("statusText")) $("statusText").textContent = "جاهز — أرفق صور الدرس واكتب أمرك";
     renderAll();
   }
 }
@@ -485,7 +479,7 @@ function bindEvents() {
       state.draftImages = [];
       persistAll();
       renderAll();
-      showToast("بدأت محادثة جديدة محفوظة");
+      showToast("محادثة جديدة");
     });
   }
 
@@ -497,7 +491,7 @@ function bindEvents() {
       state.activeChatId = fresh.id;
       persistAll();
       renderAll();
-      showToast("تم مسح جميع المحادثات");
+      showToast("تم المسح");
     });
   }
 
@@ -554,7 +548,7 @@ function bindEvents() {
       persistAll();
       syncConfigUI();
       $("settingsDialog")?.close();
-      showToast(`تم حفظ النموذج: ${state.aiConfig.model}`);
+      showToast(`النموذج: ${state.aiConfig.model}`);
     });
   }
 }
