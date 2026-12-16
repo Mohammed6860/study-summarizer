@@ -3,52 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مُذاكر — شات مذاكرة بالصور وحفظ الجلسات</title>
+  <title>مُذاكر — مساحة مذاكرة ذكية بالصور</title>
   <link rel="stylesheet" href="./style.css" />
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <button id="toggleHistoryBtn" class="btn ghost-btn" type="button" title="الملفات والمحادثات المحفوظة">☰ المحفوظات</button>
-      <strong>مُذاكر</strong>
-      <span id="modelBadge" class="model-chip">النموذج: qwen2.5:3b</span>
+  <header class="top-nav">
+    <div class="nav-group">
+      <button id="toggleHistoryBtn" class="icon-btn" type="button" title="المحفوظات">☰</button>
+      <div class="brand-title">
+        <span>مُذاكر</span>
+        <span id="modelBadge" class="model-badge">qwen2.5:3b</span>
+      </div>
     </div>
 
-    <div class="topbar-right">
-      <button id="newChatBtn" class="btn ghost-btn" type="button">+ محادثة جديدة</button>
-      <button id="exportCurrentPdfBtn" class="btn primary-btn" type="button">حفظ / تصدير PDF</button>
-      <button id="openSettingsBtn" class="btn ghost-btn" type="button">⚙ النموذج</button>
+    <div class="nav-group">
+      <button id="newChatBtn" class="soft-btn" type="button">+ محادثة جديدة</button>
+      <button id="exportCurrentPdfBtn" class="accent-btn" type="button">تصدير PDF</button>
+      <button id="openSettingsBtn" class="icon-btn" type="button" title="إعدادات النموذج">⚙</button>
     </div>
   </header>
 
-  <div class="chat-layout">
-    <aside id="historySidebar" class="history-sidebar">
-      <div class="history-head">
-        <h2>الملفات والمحادثات الجاهزة</h2>
-        <button id="clearAllChatsBtn" class="btn mini-btn ghost-btn" type="button">مسح الكل</button>
+  <div class="workspace">
+    <aside id="historySidebar" class="sidebar">
+      <div class="sidebar-top">
+        <h2>المحادثات المحفوظة</h2>
+        <button id="clearAllChatsBtn" class="tiny-link" type="button">مسح الكل</button>
       </div>
-      <div id="savedChatsList" class="saved-chats-list"></div>
+      <div id="savedChatsList" class="chat-list"></div>
     </aside>
 
-    <main class="chat-stage">
-      <div class="chat-header-bar">
+    <main class="stage">
+      <div class="sheet-top">
         <input
           type="text"
           id="chatTitleInput"
-          class="chat-title-input"
+          class="doc-title"
           value="محادثة درس جديدة"
-          placeholder="عنوان المحادثة أو الملف..."
+          placeholder="اكتب عنوان الدرس..."
         />
-        <span id="statusText" class="status-text">جاهز — أرفق صور الدرس واكتب سؤالك أو أمرك</span>
+        <span id="statusText" class="status-pill">جاهز — أرفق صور الدرس واكتب أمرك</span>
       </div>
 
-      <section id="messagesStream" class="messages-stream"></section>
+      <section id="messagesStream" class="stream"></section>
 
-      <div class="composer-wrap">
-        <div id="draftImagesPreview" class="draft-images hidden"></div>
-        <div class="composer-card">
-          <label for="chatImageInput" class="btn attach-btn" title="إرفاق صور الدرس">📷 صور</label>
+      <div class="dock">
+        <div id="draftImagesPreview" class="draft-strip hidden"></div>
+        <div class="input-shell">
+          <label for="chatImageInput" class="photo-btn" title="إرفاق صور الدرس">📷</label>
           <input
             type="file"
             id="chatImageInput"
@@ -60,46 +62,46 @@
 
           <textarea
             id="chatInput"
-            rows="2"
-            placeholder="اكتب هنا... مثال: لخّص الدرس من الصور المرفقة، ورتّب التعريفات والنقاط والأسئلة بدون معلومات خارجية"
+            rows="1"
+            placeholder="اسأل أو اطلب تلخيص الصور وتنظيم التعريفات والنقاط والأسئلة..."
           ></textarea>
 
-          <button id="sendBtn" class="btn send-btn" type="button">إرسال</button>
+          <button id="sendBtn" class="send-circle" type="button" title="إرسال">➤</button>
         </div>
       </div>
     </main>
   </div>
 
-  <dialog id="settingsDialog" class="dialog-box">
-    <form method="dialog" class="dialog-form">
-      <h3>تحديد نسخة ونموذج AI</h3>
+  <dialog id="settingsDialog" class="modal-dialog">
+    <form method="dialog" class="modal-card">
+      <h3>إعدادات النموذج</h3>
 
-      <label class="form-field">
-        المزوّد
+      <label class="field">
+        <span>المزوّد</span>
         <select id="providerSelect">
           <option value="ollama">Ollama (محلي بدون نت)</option>
           <option value="gemini">Gemini API</option>
         </select>
       </label>
 
-      <label class="form-field">
-        اسم / نسخة النموذج
+      <label class="field">
+        <span>اسم النموذج</span>
         <input type="text" id="modelInput" value="qwen2.5:3b" placeholder="مثال: gemma3:4b أو qwen2.5:3b" />
       </label>
 
-      <label class="form-field">
-        رابط Ollama المحلي
+      <label class="field">
+        <span>رابط Ollama المحلي</span>
         <input type="text" id="ollamaUrlInput" value="http://localhost:11434" />
       </label>
 
-      <label class="form-field">
-        مفتاح Gemini API (اختياري)
+      <label class="field">
+        <span>مفتاح Gemini API (اختياري)</span>
         <input type="password" id="geminiKeyInput" placeholder="AIza..." />
       </label>
 
-      <div class="dialog-btns">
-        <button id="saveSettingsBtn" class="btn primary-btn" type="button">حفظ</button>
-        <button id="closeSettingsBtn" class="btn ghost-btn" type="button">إغلاق</button>
+      <div class="modal-actions">
+        <button id="saveSettingsBtn" class="accent-btn" type="button">حفظ</button>
+        <button id="closeSettingsBtn" class="soft-btn" type="button">إغلاق</button>
       </div>
     </form>
   </dialog>
