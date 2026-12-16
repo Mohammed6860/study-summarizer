@@ -12,6 +12,7 @@ const state = {
   pdfDoc: null,
   pdfPageNum: 1,
   pdfTotalPages: 0,
+  pdfScale: 1.5,
   sourceImage: null,
   isDrawingCrop: false,
   cropStart: null,
@@ -45,23 +46,24 @@ function uid(prefix = "id") {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function cleanArabicPdfText(raw = "") {
+function cleanArabicText(raw = "") {
   const normalized = String(raw)
     .normalize("NFKC")
     .replace(/[\u064B-\u065F\u0670\uFE70-\uFEFF]/g, "")
-    .replace(/[^\u0600-\u06FF0-9A-Za-z\s.,،؛؟!()\-–—:/=+%×÷←→]/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[^\u0600-\u06FF0-9A-Za-z\s.,،؛؟!()\-–—:/=+%×÷←→\n]/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  const words = normalized.split(" ").filter(Boolean);
+  const words = normalized.split(/\s+/).filter(Boolean);
   const shortWords = words.filter((w) => w.length <= 2).length;
-  if (words.length >= 6 && shortWords / words.length > 0.55) {
+  if (words.length >= 8 && shortWords / words.length > 0.58) {
     return words.reverse().join(" ");
   }
   return normalized;
 }
 
-function getCurrentCanvasImageBase64(canvasId = "sourceCanvas") {
+function getCanvasBase64(canvasId = "sourceCanvas") {
   const canvas = $(canvasId);
   if (!canvas || canvas.width < 20 || canvas.height < 20) return null;
   try {
@@ -112,6 +114,18 @@ async function callAIModel(promptText, imageObj = null) {
   });
   const data = await res.json();
   return data?.response || "";
+}
+
+function parseAIProtocolJson(rawReply = "") {
+  const cleaned = String(rawReply).replace(/```json|```/gi, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) return null;
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
 }
 
 function openDatabase() {
@@ -232,6 +246,7 @@ async function performUndo() {
   const idx = state.lessons.findIndex((l) => l.id === restored.id);
   if (idx !== -1) state.lessons[idx] = restored;
   await idbPut("lessons", restored);
+  renderLessonsDropdown();
   renderCurrentLesson();
   showToast(`تم التراجع عن: ${last.actionLabel}`);
 }
@@ -345,11 +360,11 @@ function renderParts(parts) {
     box.innerHTML = `
       <strong>الجزء ${idx + 1}:</strong>
       <p class="muted-text">${escapeHtml(part.slice(0, 180))}${part.length > 180 ? "..." : ""}</p>
-      <button type="button" class="btn secondary-btn xs-btn use-part-btn">استخدام هذا الجزء للتلخيص</button>
+      <button type="button" class="btn secondary-btn xs-btn use-part-btn">استخدام هذا الجزء للتنسيق</button>
     `;
     box.querySelector(".use-part-btn").addEventListener("click", () => {
       if ($("rawSourceTextarea")) $("rawSourceTextarea").value = part;
-      showToast(`تم تحميل الجزء ${idx + 1} في محرر المصدر`);
+      showToast(`تم تحميل الجزء ${idx + 1} في محرر الملاحظات/المقتطفات`);
     });
     container.appendChild(box);
   });
@@ -533,9 +548,9 @@ async function deleteLesson() {
 function splitSourceIntoParts() {
   const lesson = getActiveLesson();
   if (!lesson) return;
-  const text = cleanArabicPdfText(($("rawSourceTextarea")?.value || "").trim());
+  const text = cleanArabicText(($("rawSourceTextarea")?.value || "").trim());
   if (!text) {
-    showToast("أدخل نصاً أولاً لتقسيمه");
+    showToast("اكتب أو الصق المقتطفات التي تريد تقسيمها أولاً");
     return;
   }
   const size = Math.max(300, Number($("chunkSizeInput")?.value) || 1600);
@@ -545,7 +560,7 @@ function splitSourceIntoParts() {
   }
   lesson.rawText = text;
   lesson.parts = parts;
-  saveActiveLesson(true, "تقسيم الدرس إلى أجزاء");
+  saveActiveLesson(true, "تقسيم المقتطفات");
   renderParts(parts);
   showToast(`تم تقسيم النص إلى ${parts.length} أجزاء`);
 }
@@ -558,7 +573,7 @@ async function handleSourceFileUpload(e) {
 
   if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
     if (!window.pdfjsLib) {
-      showToast("مكتبة PDF لم تكتمل بعد، جرب مرة أخرى أو الصق النص");
+      showToast("مكتبة PDF لم تكتمل بعد، جرب مرة أخرى");
       return;
     }
     const buf = await file.arrayBuffer();
@@ -567,9 +582,10 @@ async function handleSourceFileUpload(e) {
     state.pdfDoc = await window.pdfjsLib.getDocument({ data: buf }).promise;
     state.pdfTotalPages = state.pdfDoc.numPages;
     state.pdfPageNum = 1;
+    state.pdfScale = 1.5;
     if ($("totalPagesNum")) $("totalPagesNum").textContent = state.pdfTotalPages;
     if ($("pdfPaginationBar")) $("pdfPaginationBar").classList.remove("hidden");
-    if ($("sourceInfoText")) $("sourceInfoText").textContent = `ملف PDF: ${file.name} (${state.pdfTotalPages} صفحة)`;
+    if ($("sourceInfoText")) $("sourceInfoText").textContent = `ملف PDF: ${file.name} (${state.pdfTotalPages} صفحة) — قصّ أو اكتب ما يناسبك ثم اطلب من الـ AI التنسيق`;
     await renderPdfPageLazy(1);
     switchTab("cropTab");
   } else if (file.type.startsWith("image/")) {
@@ -586,7 +602,7 @@ async function handleSourceFileUpload(e) {
     };
     reader.readAsDataURL(file);
   } else {
-    const text = cleanArabicPdfText(await file.text());
+    const text = cleanArabicText(await file.text());
     await saveActiveLesson(true, "تحميل ملف نصي");
     lesson.rawText = text;
     if ($("rawSourceTextarea")) $("rawSourceTextarea").value = text;
@@ -600,7 +616,7 @@ async function handleSourceFileUpload(e) {
 async function renderPdfPageLazy(pageNum) {
   if (!state.pdfDoc) return;
   const page = await state.pdfDoc.getPage(pageNum);
-  const viewport = page.getViewport({ scale: 1.5 });
+  const viewport = page.getViewport({ scale: state.pdfScale || 1.5 });
   const canvas = $("sourceCanvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -609,48 +625,21 @@ async function renderPdfPageLazy(pageNum) {
   await page.render({ canvasContext: ctx, viewport }).promise;
 
   if ($("currentPageNum")) $("currentPageNum").textContent = pageNum;
-  const textContent = await page.getTextContent();
-  const rawJoined = textContent.items.map((item) => item.str).join(" ");
-  const cleanedText = cleanArabicPdfText(rawJoined);
-
-  if (cleanedText) {
-    const lesson = getActiveLesson();
-    if (lesson) {
-      const marker = `--- صفحة ${pageNum} ---`;
-      if (!lesson.rawText.includes(marker)) {
-        lesson.rawText = `${lesson.rawText ? lesson.rawText + "\n\n" : ""}${marker}\n${cleanedText}`;
-        if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
-        await saveActiveLesson(false);
-      }
-    }
-  }
 }
 
 async function renderRemainingPagesGradually() {
-  if (!state.pdfDoc) return;
-  showToast("جاري التحميل التدريجي لبقية الصفحات...");
-  for (let p = state.pdfPageNum + 1; p <= state.pdfTotalPages; p++) {
-    const page = await state.pdfDoc.getPage(p);
-    const textContent = await page.getTextContent();
-    const cleanedText = cleanArabicPdfText(textContent.items.map((item) => item.str).join(" "));
-    const lesson = getActiveLesson();
-    if (lesson && cleanedText) {
-      const marker = `--- صفحة ${p} ---`;
-      if (!lesson.rawText.includes(marker)) {
-        lesson.rawText += `\n\n${marker}\n${cleanedText}`;
-        if ($("rawSourceTextarea")) $("rawSourceTextarea").value = lesson.rawText;
-        await saveActiveLesson(false);
-      }
-    }
+  if (!state.pdfDoc) {
+    showToast("ارفع ملف PDF أولاً");
+    return;
   }
-  showToast("اكتمل استخراج نصوص الصفحات المتبقية");
+  showToast(`تم فتح عرض الصفحات (صفحة ${state.pdfPageNum} من ${state.pdfTotalPages}) — تنقّل للقص أو اكتب مقتطفاتك`);
 }
 
 function drawSourceImageToCanvas(img) {
   const canvas = $("sourceCanvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-  const maxW = 900;
+  const maxW = 1000;
   const scale = img.width > maxW ? maxW / img.width : 1;
   canvas.width = Math.round(img.width * scale);
   canvas.height = Math.round(img.height * scale);
@@ -709,18 +698,16 @@ function setupCropInteractions() {
       await saveActiveLesson(true, "إضافة رسمة مقصوصة");
 
       let caption = $("cropCaptionInput")?.value.trim() || "";
-      if (!caption) {
-        const cropImg = getCurrentCanvasImageBase64("cropPreviewCanvas");
-        if (cropImg) {
-          try {
-            const aiCaption = await callAIModel(
-              "صف هذه الرسمة أو الجدول التعليمي في عبارة عربية قصيرة جداً ومناسبة كعنوان (أقل من 8 كلمات):",
-              cropImg
-            );
-            caption = cleanArabicPdfText(aiCaption).slice(0, 60);
-          } catch {
-            caption = "";
-          }
+      const cropImg = getCanvasBase64("cropPreviewCanvas");
+      if (!caption && cropImg) {
+        try {
+          const aiCaption = await callAIModel(
+            "صف هذه الصورة أو الرسمة أو الجدول التعليمي في عبارة عربية قصيرة جداً ومناسبة كعنوان (أقل من 8 كلمات):",
+            cropImg
+          );
+          caption = cleanArabicText(aiCaption).slice(0, 60);
+        } catch {
+          caption = "";
         }
       }
 
@@ -771,88 +758,136 @@ function updateCropPreview() {
   if ($("attachCropBtn")) $("attachCropBtn").disabled = false;
 }
 
+function applyProtocolControllerOutput(lesson, mode, parsed) {
+  if (!parsed || typeof parsed !== "object") return false;
+
+  if (parsed.lessonTitle && typeof parsed.lessonTitle === "string" && parsed.lessonTitle.trim()) {
+    lesson.title = cleanArabicText(parsed.lessonTitle).slice(0, 90);
+  }
+  if (["remaining", "in_progress", "done"].includes(parsed.status)) {
+    lesson.status = parsed.status;
+  }
+  if (Array.isArray(parsed.definitions) && parsed.definitions.length) {
+    const cleanDefs = parsed.definitions.map((d) => cleanArabicText(d)).filter(Boolean);
+    lesson.study.definitions = mode === "definitions"
+      ? cleanDefs.slice(0, 8)
+      : [...new Set([...cleanDefs.slice(0, 5), ...(lesson.study.definitions || [])])].slice(0, 8);
+  }
+  if (Array.isArray(parsed.points) && parsed.points.length) {
+    const cleanPts = parsed.points.map((p) => cleanArabicText(p)).filter(Boolean);
+    lesson.study.points = mode === "points"
+      ? cleanPts.slice(0, 10)
+      : [...new Set([...cleanPts.slice(0, 7), ...(lesson.study.points || [])])].slice(0, 10);
+  }
+  if (Array.isArray(parsed.relations) && parsed.relations.length) {
+    const cleanRels = parsed.relations.map((r) => cleanArabicText(r)).filter(Boolean);
+    lesson.study.relations = mode === "relations"
+      ? cleanRels.slice(0, 8)
+      : [...new Set([...cleanRels.slice(0, 6), ...(lesson.study.relations || [])])].slice(0, 8);
+  }
+  if (Array.isArray(parsed.quiz) && parsed.quiz.length) {
+    const cleanQuiz = parsed.quiz
+      .map((item) => ({
+        q: cleanArabicText(item?.q || ""),
+        a: cleanArabicText(item?.a || "")
+      }))
+      .filter((item) => item.q || item.a);
+    if (cleanQuiz.length) {
+      lesson.study.quiz = mode === "quiz"
+        ? [...(lesson.study.quiz || []), ...cleanQuiz].slice(0, 10)
+        : [...cleanQuiz, ...(lesson.study.quiz || [])].slice(0, 10);
+    }
+  }
+  return true;
+}
+
 async function runStudyAssist(mode) {
   const lesson = getActiveLesson();
   if (!lesson) return;
 
-  const rawInput = ($("rawSourceTextarea")?.value || "").trim() || lesson.rawText || lesson.title;
-  const cleanedSource = cleanArabicPdfText(rawInput) || lesson.title;
-  const pageImage = getCurrentCanvasImageBase64("sourceCanvas");
+  const userNotes = cleanArabicText(($("rawSourceTextarea")?.value || "").trim() || lesson.rawText || "");
+  const cropImg = getCanvasBase64("cropPreviewCanvas");
+  const pageImg = getCanvasBase64("sourceCanvas");
+  const activeImg = cropImg || pageImg;
 
-  if (!cleanedSource.trim() && !pageImage) {
-    showToast("أضف نصاً أو ارفع صفحة كتاب أولاً");
+  if (!userNotes && !activeImg) {
+    showToast("اكتب أو الصق ما يناسبك، أو افتح صفحة/رسمة ليقوم الـ AI بتنسيقها");
     return;
   }
 
-  await saveActiveLesson(true, `توليد ${mode}`);
+  await saveActiveLesson(true, `تنسيق بالـ AI (${mode})`);
 
-  const promptMap = {
-    all: `أنت مساعد مذاكرة ذكي للكتب الدراسية العربية. اقرأ محتوى الصفحة أو النص المرفق بدقة (واعتمد على الصورة إذا كان النص العربي مقلوباً أو متقطعاً بسبب PDF)، ثم اكتب بلغة عربية فصحى واضحة:\n- تعريفات ومفاهيم\n- نقاط رئيسية منظمة\n- علاقات (السبب ← النتيجة) أو قوانين\n- 3 أسئلة اختبار ذاتي مع إجاباتها.\n\nالنص المستخرج:\n${cleanedSource.slice(0, 6000)}`,
-    definitions: `استخرج أهم التعريفات والمفاهيم العلمية من المحتوى التالي بلغة عربية سليمة ومرتبة:\n${cleanedSource.slice(0, 5000)}`,
-    points: `لخص أهم النقاط والأفكار الرئيسية من المحتوى التالي في نقاط واضحة ومرتبة:\n${cleanedSource.slice(0, 5000)}`,
-    relations: `استخرج القوانين أو المقارنات أو علاقات السبب والنتيجة من المحتوى التالي بصيغة (السبب ← النتيجة):\n${cleanedSource.slice(0, 5000)}`,
-    quiz: `أنشئ 3 أسئلة مراجعة ذاتية مع إجاباتها المختصرة والواضحة بناءً على المحتوى التالي:\n${cleanedSource.slice(0, 5000)}`
-  };
-  const promptText = promptMap[mode] || promptMap.all;
+  const protocolInstruction = `أنت المتحكم والمنسّق الذكي لبرنامج مذاكرة. مهمتك قراءة المقتطفات أو التعليمات التي كتبها الطالب، وفهم الصورة أو الرسمة المرفقة إن وُجدت، ثم تنسيق وتوزيع المحتوى وفق بروتوكول JSON الصارم التالي فقط بدون أي نص خارج JSON:
+{
+  "lessonTitle": "عنوان واضح ومناسب للدرس أو فارغ إذا لم يتطلب تغييراً",
+  "status": "in_progress",
+  "definitions": ["مصطلح: تعريف واضح"],
+  "points": ["نقطة رئيسية مركزة"],
+  "relations": ["السبب ← النتيجة أو مقارنة أو قانون"],
+  "quiz": [{"q": "سؤال مراجعة ذاتية", "a": "إجابة مختصرة ودقيقة"}]
+}
+التركيز المطلوب الآن: ${mode}.
+المقتطفات والتعليمات المدخلة من الطالب:
+${userNotes || "نسّق وفصّل المحتوى الظاهر في الصورة المرفقة للدرس."}`;
 
   try {
-    const aiReply = await callAIModel(promptText, pageImage);
-    if (aiReply && aiReply.trim()) {
-      applyAssistResult(lesson, mode, aiReply);
+    const aiReply = await callAIModel(protocolInstruction, activeImg);
+    const parsed = parseAIProtocolJson(aiReply);
+    if (parsed && applyProtocolControllerOutput(lesson, mode, parsed)) {
       await saveActiveLesson(false);
-      renderStudyLists(lesson.study);
-      showToast(`تم التحليل والتوليد عبر (${state.settings.model || "qwen3:8b"})`);
+      renderLessonsDropdown();
+      renderCurrentLesson();
+      showToast("قام الـ AI بتنسيق وتوزيع المحتوى على أقسام الدرس");
+      return;
+    }
+
+    if (aiReply && aiReply.trim()) {
+      const lines = aiReply
+        .split("\n")
+        .map((l) => cleanArabicText(l.replace(/^[-*•\d.)]+\s*/, "")))
+        .filter(Boolean);
+      if (mode === "quiz") {
+        for (let i = 0; i < Math.min(6, lines.length); i += 2) {
+          lesson.study.quiz.push({ q: lines[i], a: lines[i + 1] || "راجع الملخص" });
+        }
+      } else if (mode === "definitions") {
+        lesson.study.definitions = lines.slice(0, 6);
+      } else if (mode === "relations") {
+        lesson.study.relations = lines.slice(0, 6);
+      } else {
+        lesson.study.points = lines.slice(0, 8);
+      }
+      await saveActiveLesson(false);
+      renderCurrentLesson();
+      showToast("تم تحديث أقسام الدرس بواسطة الـ AI");
       return;
     }
   } catch {
-    showToast("تعذر الاتصال بالخادم؛ تم استخدام التنظيف والتوليد المحلي");
+    showToast("تعذر الاتصال بالخادم؛ تم تنسيق المقتطفات محلياً");
   }
 
-  const sentences = cleanedSource
+  const sentences = userNotes
     .split(/[.!؟\n]+/)
-    .map((s) => cleanArabicPdfText(s))
-    .filter((s) => s.length > 15);
+    .map((s) => cleanArabicText(s))
+    .filter((s) => s.length > 10);
 
-  const samplePoints = sentences.slice(0, 4);
-  if (mode === "all" || mode === "points") {
-    if (samplePoints.length) lesson.study.points = samplePoints;
-  }
-  if (mode === "all" || mode === "definitions") {
-    if (sentences[0]) lesson.study.definitions.unshift(`مفهوم: ${sentences[0].slice(0, 120)}`);
-  }
-  if (mode === "all" || mode === "relations") {
-    if (sentences[1]) lesson.study.relations.unshift(`ربط الفكرة ← ${sentences[1].slice(0, 120)}`);
-  }
-  if (mode === "all" || mode === "quiz") {
-    const qBase = sentences[0] ? sentences[0].slice(0, 80) : lesson.title;
-    lesson.study.quiz.unshift({
-      q: `اشرح باختصار: ${qBase}؟`,
-      a: sentences[1] ? sentences[1].slice(0, 130) : "راجع النقاط الرئيسية أعلاه."
-    });
+  if (sentences.length) {
+    if (mode === "all" || mode === "points") lesson.study.points = sentences.slice(0, 5);
+    if (mode === "all" || mode === "definitions") lesson.study.definitions.unshift(`مفهوم: ${sentences[0].slice(0, 130)}`);
+    if (mode === "all" || mode === "relations" && sentences[1]) {
+      lesson.study.relations.unshift(`ربط: ${sentences[1].slice(0, 130)}`);
+    }
+    if (mode === "all" || mode === "quiz") {
+      lesson.study.quiz.unshift({
+        q: `ما الفكرة الأساسية في: ${sentences[0].slice(0, 80)}؟`,
+        a: sentences[1] ? sentences[1].slice(0, 130) : "راجع النقاط الرئيسية."
+      });
+    }
   }
 
   await saveActiveLesson(false);
-  renderStudyLists(lesson.study);
-  showToast("تم تحديث قسم المذاكرة بنص عربي منظّف");
-}
-
-function applyAssistResult(lesson, mode, aiReply) {
-  const lines = aiReply
-    .split("\n")
-    .map((l) => cleanArabicPdfText(l.replace(/^[-*•\d.)]+\s*/, "")))
-    .filter(Boolean);
-
-  if (mode === "quiz") {
-    for (let i = 0; i < Math.min(6, lines.length); i += 2) {
-      lesson.study.quiz.push({ q: lines[i], a: lines[i + 1] || "راجع الملخص" });
-    }
-  } else if (mode === "definitions") {
-    lesson.study.definitions = lines.slice(0, 6);
-  } else if (mode === "relations") {
-    lesson.study.relations = lines.slice(0, 6);
-  } else {
-    lesson.study.points = lines.slice(0, 8);
-  }
+  renderCurrentLesson();
+  showToast("تم تحديث قسم المذاكرة");
 }
 
 function runGlobalSearch(query) {
@@ -1059,7 +1094,7 @@ function bindEvents() {
     $("rawSourceTextarea").addEventListener("change", async (e) => {
       const lesson = getActiveLesson();
       if (!lesson) return;
-      lesson.rawText = e.target.value;
+      lesson.rawText = cleanArabicText(e.target.value);
       await saveActiveLesson(false);
     });
   }
@@ -1084,7 +1119,17 @@ function bindEvents() {
       }
     });
   }
-  if ($("renderAllPagesBtn")) $("renderAllPagesBtn").addEventListener("click", renderRemainingPagesGradually);
+  if ($("renderAllPagesBtn")) {
+    $("renderAllPagesBtn").addEventListener("click", () => {
+      state.pdfScale = state.pdfScale >= 2.2 ? 1.3 : Number((state.pdfScale + 0.35).toFixed(2));
+      if (state.pdfDoc) {
+        renderPdfPageLazy(state.pdfPageNum);
+        showToast(`تكبير الصفحة: ${Math.round(state.pdfScale * 100)}%`);
+      } else {
+        renderRemainingPagesGradually();
+      }
+    });
+  }
 
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -1157,42 +1202,4 @@ function bindEvents() {
       state.settings.provider = $("aiProviderSelect")?.value || "ollama";
       state.settings.ollamaUrl = $("ollamaUrlInput")?.value.trim() || "http://localhost:11434";
       state.settings.model = $("aiModelInput")?.value.trim() || "qwen3:8b";
-      state.settings.apiKey = $("geminiApiKeyInput")?.value.trim() || "";
-      await idbPut("meta", { key: "settings", value: state.settings });
-      $("settingsDialog")?.close();
-      showToast("تم حفظ الإعدادات");
-    });
-  }
-
-  window.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      performUndo();
-    }
-  });
-
-  setupCropInteractions();
-}
-
-async function initApp() {
-  state.db = await openDatabase();
-  await seedDefaultDataIfEmpty();
-  await loadMetaSettings();
-
-  state.subjects = await idbGetAll("subjects");
-  state.lessons = await idbGetAll("lessons");
-  state.activeSubjectId = state.subjects[0]?.id || null;
-  state.activeLessonId = getFilteredSubjectLessons(state.activeSubjectId)[0]?.id || null;
-
-  bindEvents();
-  updatePomodoroUI();
-  renderSubjects();
-  renderLessonsDropdown();
-  renderCurrentLesson();
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  }
-}
-
-initApp();
+      state.settings.apiKey = $("
