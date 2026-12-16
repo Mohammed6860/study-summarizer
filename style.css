@@ -302,6 +302,16 @@ select:focus {
   border-color: #93c5fd;
 }
 
+.ai-command-box {
+  background: var(--sheet-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .canvas-wrapper {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -475,6 +485,7 @@ select:focus {
   .sidebar,
   .lesson-actions,
   .source-card,
+  .ai-command-box,
   .study-actions-group,
   .add-item-btn,
   .del-item-btn,
